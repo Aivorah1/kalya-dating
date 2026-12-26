@@ -89,6 +89,22 @@ export class DiscoveryService {
     return {candidates:data.slice(0,amount),next_cursor:data.length>amount?data[amount-1].id:null};
   }
 
+  // Preview the same eligible pool without recording impressions or returning signup timestamps.
+  async overview(actor:string) {
+    const {candidates}=await this.page(actor,12);
+    if(!candidates.length) return {profiles:[]};
+    const cards:MatchProfile[]=candidates;
+    const since=new Date(Date.now()-7*86400000).toISOString();
+    const {data,error}=await this.supabase.from('profiles').select('id')
+      .in('id',cards.map(c=>c.id)).gte('created_at',since);
+    if(error) throw new ServiceUnavailableException('Refresh discovery.');
+    const recent=new Set(data.map(p=>p.id));
+    const profiles=cards.map(({id,display_name,broad_region,avatar_url,age})=>({
+      id,display_name,broad_region,avatar_url,age,isNew:recent.has(id),
+    })).sort((a,b)=>Number(b.isNew)-Number(a.isNew)).slice(0,6);
+    return {profiles};
+  }
+
   async findMatches(viewer: string, amount = 20) {
     const matches = await this.cards(viewer, null, amount);
     return { matches, noSuitable: matches.length === 0 };

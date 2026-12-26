@@ -22,6 +22,11 @@ export class DiscoveryController {
     return this.discoveryService.updatePreferences(req.user.id, prefs);
   }
 
+  @Get('overview')
+  overview(@Request() req: any) {
+    return this.discoveryService.overview(req.user.id);
+  }
+
   @Get('matches')
   @ApiOperation({ summary: 'Get recommended profiles (DISC-01)' })
   async getMatches(

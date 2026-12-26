@@ -202,3 +202,24 @@ test('Upgrade credit, coupon, price mismatch and confirmed refund',async t=>{
  assert.equal((await admin.from('refund_requests').select('state').eq('order_id',id).single().throwOnError()).data.state,'processed');
  assert.equal((await quote('')).credit,0);
 });
+
+test('Overview previews recent eligible members and excludes hidden, pending and connected profiles',async t=>{
+ const {member}=await fixture(t);
+ const a=await member('Juniper','male'), b=await member('Rose'), c=await member('Lily');
+ const preview=async()=> (await a.api('/discovery/overview')).profiles;
+ await c.update({is_discoverable:false});
+ const cards=await preview();
+ assert.ok(cards.some(p=>p.id===b.id && p.isNew && !('created_at' in p)));
+ assert.equal(cards.some(p=>p.id===a.id||p.id===c.id),false);
+ await b.update({created_at:new Date(Date.now()-8*86400000).toISOString()});
+ assert.equal((await preview()).find(p=>p.id===b.id).isNew,false);
+ await b.send(a);
+ assert.equal((await preview()).some(p=>p.id===b.id),false);
+ const inbox=await a.inbox();
+ assert.equal(inbox.incoming[0].sender.display_name,'Rose');
+ await a.respond(inbox.incoming[0],'accept');
+ assert.equal((await a.inbox()).chats[0].other.id,b.id);
+ assert.equal((await preview()).some(p=>p.id===b.id),false);
+ await a.update({is_discoverable:false});
+ assert.deepEqual(await preview(),[]);
+});
