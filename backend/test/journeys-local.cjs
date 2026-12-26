@@ -224,3 +224,24 @@ test('Overview previews recent eligible members and excludes hidden, pending and
  await a.update({is_discoverable:false});
  assert.deepEqual(await preview(),[]);
 });
+
+test('Demo members stay in their discovery group when editing preferences',async t=>{
+ const {admin,member}=await fixture(t);
+ const a=await member('Demo A','male'),b=await member('Demo B'),c=await member('Ordinary');
+ const group='abc0123456',city='Demo-'+group+' · Hyderabad';
+ for(const user of [a,b]){
+   const tagged=await admin.auth.admin.updateUserById(user.id,{app_metadata:{kalya_demo_group:group}});
+   assert.ifError(tagged.error);
+   await user.api('/profiles/me',{broad_region:'Hyderabad'});
+   await user.api('/discovery/preferences',{allowed_regions:['Hyderabad']});
+ }
+ assert.equal((await a.api('/profiles/me')).broad_region,city);
+ assert.deepEqual((await a.api('/discovery/overview')).profiles.map(p=>p.id),[b.id]);
+ assert.ok(!(await c.api('/discovery/overview')).profiles.some(p=>p.id===a.id));
+ await c.api('/profiles/me',{broad_region:city},400);
+ await a.api('/me/preferences',{allowed_regions:[]},400);
+ await a.api('/onboarding/preferences',{interestedIn:['female'],minAge:18,maxAge:99},400);
+ await a.send(c,400);
+ await a.send(b);
+ assert.equal((await b.inbox()).incoming[0].sender.id,a.id);
+});

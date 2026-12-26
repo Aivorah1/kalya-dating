@@ -1,3 +1,4 @@
+import { demoRegion } from './demo-scope';
 import { DiscoveryService } from '../discovery/discovery.service';
 import { AccessLevel } from '../auth/access.guard';
 import {
@@ -38,6 +39,7 @@ export class ProfilesController {
   @Put('me')
   @ApiOperation({ summary: 'Update current user profile' })
   async updateMyProfile(@Request() req: any, @Body() updates: Partial<Profile>) {
+    if(updates?.broad_region!==undefined)updates.broad_region=demoRegion(req.user.demoGroup,updates.broad_region) as string;
     return this.profilesService.updateProfile(req.user.id, updates);
   }
 

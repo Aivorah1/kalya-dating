@@ -36,6 +36,8 @@ export class AuthService {
     }
     if (!data?.is_active || data.deleted_at) throw new ForbiddenException('Account unavailable');
     return {
+      demoGroup: typeof user.app_metadata?.kalya_demo_group==='string' && /^[a-f0-9]{10}$/.test(user.app_metadata.kalya_demo_group)
+        ? user.app_metadata.kalya_demo_group : undefined,
       id: user.id, email: user.email, display_name: data.display_name, plan: data.plan,
       role: user.app_metadata?.role, is_email_verified: true, is_age_verified: data.is_age_verified &&
         (data.verification_provider !== 'local_dob' || allowsLocalDob(this.config)),

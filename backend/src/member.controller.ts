@@ -1,3 +1,4 @@
+import { demoRegion, demoRegions } from './profiles/demo-scope';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Request } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { AccessLevel } from './auth/access.guard';
@@ -31,11 +32,15 @@ export class MemberController {
   }
 
   @Patch('me/profile')
-  profile(@Request() r:any,@Body() body:any){return this.profiles.updateProfile(r.user.id,body);}
+  profile(@Request() r:any,@Body() body:any){
+    if(body?.broad_region!==undefined)body.broad_region=demoRegion(r.user.demoGroup,body.broad_region);
+    return this.profiles.updateProfile(r.user.id,body);
+  }
   @Put('me/preferences')
   preferences(@Request() r:any,@Body() body:any){
     const {genders,...prefs}=body;
     if(genders!==undefined) prefs.interested_in=genders;
+    if(prefs.allowed_regions!==undefined)prefs.allowed_regions=demoRegions(r.user.demoGroup,prefs.allowed_regions);
     return this.discovery.updatePreferences(r.user.id,prefs);
   }
   @Delete('me') @AccessLevel('account')

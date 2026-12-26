@@ -1,3 +1,4 @@
+import { demoRegions } from '../profiles/demo-scope';
 import {
   Controller, Get, Put, Body, Request, Param, Query,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ export class DiscoveryController {
   @Put('preferences')
   @ApiOperation({ summary: 'Update discovery preferences (ONB-04)' })
   async updatePreferences(@Request() req: any, @Body() prefs: any) {
+    if(prefs?.allowed_regions!==undefined)prefs.allowed_regions=demoRegions(req.user.demoGroup,prefs.allowed_regions);
     return this.discoveryService.updatePreferences(req.user.id, prefs);
   }
 

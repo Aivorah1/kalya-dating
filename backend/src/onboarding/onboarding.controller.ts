@@ -1,3 +1,4 @@
+import { demoRegion, demoRegions } from '../profiles/demo-scope';
 import { AccessLevel } from '../auth/access.guard';
 import {
   BadRequestException, UploadedFile, UseInterceptors, Controller, Get, Post, Put, Body, Request,
@@ -77,7 +78,7 @@ export class OnboardingController {
       body.gender,
       body.bio,
       body.language,
-      body.broadRegion,
+      demoRegion(req.user.demoGroup,body.broadRegion) as string,
       body.relationshipIntent,
       body.showAge, body.interests,
     );
@@ -111,7 +112,7 @@ export class OnboardingController {
       body.minAge,
       body.maxAge,
       body.languages,
-      body.allowedRegions,
+      demoRegions(req.user.demoGroup,body.allowedRegions) as string[],
       body.ageExpansionEnabled, body.preferredMin, body.preferredMax,body.intent,
     );
   }
