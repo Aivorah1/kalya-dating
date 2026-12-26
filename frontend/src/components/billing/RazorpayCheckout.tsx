@@ -11,6 +11,7 @@ declare global {
 
 interface RazorpayCheckoutProps {
   plan: string;
+  amount: number;
   onSuccess: (result: {
     razorpay_order_id: string;
     razorpay_payment_id: string;
@@ -26,13 +27,16 @@ interface RazorpayCheckoutProps {
  * Loads the Razorpay SDK script, creates an order via the backend,
  * opens the checkout popup, and calls confirm-payment on success.
  */
-export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: RazorpayCheckoutProps) {
+export function RazorpayCheckout({ plan, amount, onSuccess, onError, onClose }: RazorpayCheckoutProps) {
   const [loading, setLoading] = useState(true);
+  const stopped = useRef(false);
   const checkoutRef = useRef<{ close: () => void } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    let disposed = false;
+    const inactive = () => disposed || stopped.current;
     const init = async () => {
       // Load Razorpay SDK from CDN if not already present
       if (!window.Razorpay) {
@@ -52,8 +56,10 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
         await import('@/lib/supabase')
       ).supabase.auth.getSession();
       const token = data.session?.access_token;
+      if (inactive()) return;
       if (!token) {
-        onError('Not authenticated. Please log in.');
+        onError('Please log in to continue.');
+        onClose();
         setLoading(false);
         return;
       }
@@ -69,6 +75,7 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
         },
         body: JSON.stringify({ plan }),
       });
+      if (inactive()) return;
       if (!orderRes.ok) {
         const err = await orderRes.json().catch(() => ({}));
         onError(err.message || err.error || 'Failed to create checkout order');
@@ -77,15 +84,22 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
         return;
       }
       const order = await orderRes.json();
+      if (inactive()) return;
+      if(order.plan!==plan || order.amount!==amount || order.currency!=='INR') {
+        throw new Error('Order changed');
+      }
 
       const options = {
         key: order.key,
         amount: order.amount, // in paise
         currency: order.currency,
         name: 'KALYA',
-        description: `${plan.charAt(0).toUpperCase() + plan.slice(1)} plan — monthly`,
+        description: `${plan.charAt(0).toUpperCase() + plan.slice(1)} plan — 30 days`,
         order_id: order.orderId,
         handler: (response: any) => {
+          if (inactive()) return;
+          stopped.current = true;
+          setLoading(true);
           onSuccess({
             razorpay_order_id: response.razorpay_order_id,
             razorpay_payment_id: response.razorpay_payment_id,
@@ -99,6 +113,8 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
         },
         modal: {
           ondismiss: () => {
+            if (inactive()) return;
+            stopped.current = true;
             onClose();
           },
         },
@@ -107,6 +123,7 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
       const rzp = new window.Razorpay(options);
       checkoutRef.current = rzp;
       rzp.on('payment.failed', (response: any) => {
+        if (inactive()) return;
         onError(response.error?.description || 'Payment failed. Please try again.');
       });
       rzp.open();
@@ -114,12 +131,14 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
     };
 
     init().catch((e: any) => {
+      if (inactive()) return;
       onError('Checkout interrupted. Check payment history before retrying.');
       onClose();
       setLoading(false);
     });
 
     return () => {
+      disposed = true;
       if (checkoutRef.current && typeof checkoutRef.current.close === 'function') {
         try {
           checkoutRef.current.close();
@@ -129,7 +148,7 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan]);
+  }, [plan, amount]);
 
   return (
     <div
@@ -156,14 +175,14 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
       >
         <div style={{ display:'flex', justifyContent:'center', marginBottom: '12px' }}><Jewel art="crown"/></div>
         <h3 style={{ fontFamily: 'var(--font-display)', margin: '0 0 8px' }}>
-          {loading ? 'Starting checkout…' : 'Opening payment window…'}
+          {stopped.current ? 'Checking payment…' : loading ? 'Starting checkout…' : 'Opening payment window…'}
         </h3>
         <p style={{ color: 'var(--text-secondary)', fontSize: '14px', margin: '0 0 20px' }}>
           The Razorpay payment window will open. If it doesn&apos;t appear, check your pop-up settings.
         </p>
         <button
-          onClick={onClose}
-          disabled={loading}
+          onClick={()=>{if(!stopped.current){stopped.current=true;onClose();}}}
+          disabled={stopped.current}
           style={{
             background: 'var(--canvas)',
             color: 'var(--text-secondary)',
@@ -171,8 +190,8 @@ export function RazorpayCheckout({ plan, onSuccess, onError, onClose }: Razorpay
             padding: '10px 20px',
             borderRadius: '999px',
             fontSize: '14px',
-            cursor: loading ? 'default' : 'pointer',
-            opacity: loading ? 0.6 : 1,
+            cursor: stopped.current ? 'default' : 'pointer',
+            opacity: stopped.current ? 0.6 : 1,
           }}
         >
           Cancel

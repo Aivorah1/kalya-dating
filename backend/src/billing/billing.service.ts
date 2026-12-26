@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -139,16 +139,34 @@ export class BillingService {
   }
 
   async getEntitlements(userId: string): Promise<PlanEntitlement> {
-    const { data: profile } = await this.supabase
-      .from('profiles')
-      .select('plan')
-      .eq('id', userId)
-      .single();
+    const {data: plan,error} = await this.supabase.rpc('effective_plan',{actor:userId});
+    if (error || !['free','elite','premium'].includes(plan)) {
+      throw new ServiceUnavailableException('Could not verify your current plan. Try again.');
+    }
+    return this.plans[plan];
+  }
 
-    if (!profile || profile.plan === 'free') return this.plans.free;
-    const { data: plan, error } = await this.supabase.rpc('effective_plan', { actor: userId });
-    if (error || !plan) return this.plans.free;
-    return this.plans[plan] || this.plans.free;
+  // Only member-initiated pauses are reversible. The order and expiry never change.
+  async changeAccess(user:string, order:string, action:string) {
+    if (typeof order !== 'string' || !order || !['cancel','restore'].includes(action)) {
+      throw new BadRequestException('Select an active membership.');
+    }
+    const {data:purchase,error}=await this.supabase.from('checkout_orders')
+      .select('plan').eq('id',order).eq('user_id',user).eq('state','captured').maybeSingle();
+    if (error || !purchase || !['elite','premium'].includes(purchase.plan)) {
+      throw new BadRequestException('This purchase is no longer available.');
+    }
+    const now=new Date().toISOString();
+    const cancel=action==='cancel';
+    const {data,error:failed}=await this.supabase.from('subscriptions')
+      .update({status:cancel?'member_paused':'active',cancelled_at:cancel?now:null,updated_at:now})
+      .eq('user_id',user).eq('provider_subscription_id',order).eq('plan',purchase.plan)
+      .in('provider',this.demoEnabled()?['razorpay','demo']:['razorpay'])
+      .eq('status',cancel?'active':'member_paused')
+      .lte('current_period_start',now).gt('current_period_end',now)
+      .select('status,current_period_end').maybeSingle();
+    if(failed || !data) throw new BadRequestException('Membership changed or expired. Refresh and try again.');
+    return data;
   }
 
   async getSubscription(userId: string) {
@@ -156,8 +174,8 @@ export class BillingService {
       .from('subscriptions')
       .select('*')
       .eq('user_id', userId)
-      .single();
-    if (error) return null;
+      .maybeSingle();
+    if (error) throw new ServiceUnavailableException('Membership details unavailable.');
     return data;
   }
 
@@ -176,6 +194,11 @@ export class BillingService {
     if (planError || !current) throw new BadRequestException('Could not verify your current plan.');
     if (current === plan) throw new BadRequestException('This plan is already active.');
 
+    if (current === 'premium') throw new BadRequestException('You can choose Elite once Premium expires.');
+    const sub = await this.getSubscription(userId);
+    if (sub?.status === 'member_paused' && Date.parse(sub.current_period_end)>Date.now()) {
+      throw new BadRequestException('Restore your remaining access before buying another plan.');
+    }
     const currency = 'INR';
     const amount = planDef.monthlyPricePaise;
 

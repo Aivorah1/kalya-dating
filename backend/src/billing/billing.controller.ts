@@ -27,6 +27,11 @@ export class BillingController {
     return this.billingService.getEntitlements(req.user.id);
   }
 
+  @Post('membership-access')
+  membershipAccess(@Request() req:any,@Body() body:{order:string;action:string}) {
+    return this.billingService.changeAccess(req.user.id,body.order,body.action);
+  }
+
   @Post('refund-request')
   refund(@Request() req:any,@Body() body:{order:string;reason:string}) {
     return this.billingService.requestRefund(req.user.id,body.order,body.reason);

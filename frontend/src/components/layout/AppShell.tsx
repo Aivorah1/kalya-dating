@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: '/connect', label: 'Connect' },
   { href: '/chats', label: 'Chats' },
   { href: '/ai', label: 'AI' },
+  { href: '/subscription', label: 'Subscription' },
   { href: '/profile', label: 'Profile' },
 ] as const;
 
@@ -89,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     NAV_ITEMS.map((item) => (
       <Link key={item.href} href={item.href} aria-current={active === item.href ? 'page' : undefined}>
         {mobile && <Icon name={item.label} />}
-        {item.label}
+        {mobile && item.label === 'Subscription' ? 'Plans' : item.label}
       </Link>
     ));
   return (

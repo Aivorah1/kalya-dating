@@ -1212,3 +1212,23 @@ input[type='checkbox'] {
 .shell .answer-feedback button[title] { font-size:14px; padding:2px; }
 .shell .answer-feedback button:is(:hover,:focus-visible) { background:var(--secondary-surface); color:var(--primary); }
 @media (max-width:380px) { .shell .mobile-nav a { padding-inline:2px; font-size:11px; } }
+
+.membership-summary.pearl {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin:18px 0 30px;padding:clamp(16px,3vw,28px);text-align:left;}
+.membership-summary > div:first-child {flex:1 1 280px;min-width:0;}
+.membership-summary h2 {margin:.2em 0;font-size:clamp(1.35rem,3vw,1.85rem);}
+.membership-summary p {margin:6px 0 10px;line-height:1.5;}
+.membership-summary a {color:var(--primary);font-weight:600;}
+.membership-actions {display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+.membership-summary button {min-height:44px;padding:10px 16px;white-space:normal;}
+
+@media(min-width:761px) and (max-width:1050px){
+  .mast .primary-links {gap:0;font-size:.82rem;}
+  .mast .primary-links a {padding-inline:6px;}
+}
+@media(max-width:760px){
+  .shell .mobile-nav {gap:0;justify-content:space-evenly;}
+  .shell .mobile-nav a {padding-inline:2px;}
+}
+@media(max-width:360px){
+  .shell .mobile-nav a {font-size:10px;}
+}

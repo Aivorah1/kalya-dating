@@ -7,6 +7,7 @@ const { NestFactory } = require('@nestjs/core');
 
 test('access policy across anonymous, pending, adult, suspended and staff sessions', async t => {
   let revoked = false;
+  let planAvailable = true;
   let role;
   let active = true;
   let adult = false;
@@ -18,6 +19,7 @@ test('access policy across anonymous, pending, adult, suspended and staff sessio
       res.statusCode = status;
       res.end(JSON.stringify(data));
     }
+    if(path==='/rest/v1/rpc/effective_plan') return planAvailable ? reply('free') : reply({message:'Unavailable'},503);
     if(path==='/rest/v1/rpc/traffic_allowed') return reply(true);
     if (path === '/auth/v1/user') {
       if (req.headers.authorization !== 'Bearer local-session' || revoked) {
@@ -69,6 +71,9 @@ test('access policy across anonymous, pending, adult, suspended and staff sessio
   }
   adult = true;
   await check('/billing/entitlements', 200);
+  planAvailable = false;
+  await check('/billing/entitlements',503);
+  planAvailable = true;
   await check('/profiles/me', 403, 'local-session', 'PUT', { plan: 'premium' });
   await check('/moderation/reports', 403);
   role = 'moderator';

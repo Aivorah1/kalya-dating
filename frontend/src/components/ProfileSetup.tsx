@@ -215,7 +215,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
     <button onClick={() => open(4)}>Discovery preferences · {prefs.min_age}–{prefs.max_age}</button>
     <button onClick={() => open(5)}>Privacy · {p.is_discoverable ? 'Visible' : 'Hidden'}</button>
     <Link href="/notifications">Notifications and preferences</Link>
-    <Link href="/subscription">Manage plan · {p.plan}</Link>
+    <Link href="/subscription">Subscription and receipts</Link>
     <Link href="/forgot-password">Reset password</Link>
     <Link href="/safety">Safety and account deletion</Link>
     <details><summary>Help &amp; safety</summary><p>Hide your profile under Privacy to pause discovery. Keep your address and contact details private. Block or report unwanted contact.</p></details></div></div>

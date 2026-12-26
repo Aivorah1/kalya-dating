@@ -40,8 +40,10 @@ export default function SubscriptionPage() {
   const [error, setError] = useState('');
   const [activating,setActivating]=useState('');
   const [notice,setNotice]=useState('');
+  const [review, setReview] = useState('');
+  const [verifyPending, setVerifyPending] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
-  const [history,setHistory] = useState<{orders:{id:string;state:string;plan:string;amount:number;refunded_paise:number;refund_requests:{state:string}|null}[];subscription: {current_period_end:string}|null; receipts: {id:string;type:string;created_at:string;amount_micros:number;provider_payment_id:string;metadata?:{plan?:string;order_id?:string;list_price_paise?:number}}[]}>();
+  const [history,setHistory] = useState<{orders:{id:string;state:string;plan:string;amount:number;refunded_paise:number;refund_requests:{state:string}|null}[];subscription: {current_period_end:string;provider_subscription_id:string;plan:string;status:string;provider:string}|null; receipts: {id:string;type:string;created_at:string;amount_micros:number;provider_payment_id:string;metadata?:{plan?:string;order_id?:string;list_price_paise?:number}}[]}>();
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [planError, setPlanError] = useState(false);
@@ -55,13 +57,15 @@ export default function SubscriptionPage() {
         if (!active) return;
         if (error) throw error;
         setSession(data.session);
-        setCheckingSession(false);
-        if (!data.session) return;
+        if (!data.session) { setCheckingSession(false); return; }
         const token = data.session.access_token;
-        apiAuthed<NonNullable<typeof history>>('/billing/history', token)
-          .then(value => { if (active) setHistory(value); })
-          .catch(() => { if (active) setError('History unavailable'); });
-        const ent = await apiAuthed<{plan: string}>('/billing/entitlements', token);
+        const [records, ent] = await Promise.all([
+          apiAuthed<NonNullable<typeof history>>('/billing/history', token),
+          apiAuthed<{plan: string}>('/billing/entitlements', token),
+        ]);
+        if (!active) return;
+        setHistory(records);
+        setCheckingSession(false);
         if (!['free', 'elite', 'premium'].includes(ent.plan)) throw Error('Unknown plan');
         if (active) setCurrentPlan(ent.plan);
       } catch {
@@ -76,6 +80,48 @@ export default function SubscriptionPage() {
   }, [attempt]);
 
   const awaitingPlan = planError || (!!session && currentPlan === null);
+  const sub = history?.subscription;
+  const end = sub?.current_period_end ? new Date(sub.current_period_end) : null;
+  const unexpired = !!end && end.getTime() > Date.now();
+  const restorable = sub?.status === 'member_paused' && unexpired;
+  const canCancel = sub?.status === 'active' && unexpired && sub.plan === currentPlan && ['demo','razorpay'].includes(sub.provider);
+  const selected = plans.find(p=>p.plan===review && p.plan!=='free');
+  const locked = awaitingPlan || !!activating || !!checkoutPlan || verifyPending || restorable;
+  const expiry = end?.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
+
+  useEffect(()=>{
+    const plan = new URLSearchParams(window.location.search).get('plan');
+    if(plan==='premium'||plan==='elite')setReview(plan);
+  },[]);
+
+  function refreshMembership(){
+    setHistory(undefined);
+    setCheckingSession(true);
+    setPlanError(false);
+    setAttempt(n=>n+1);
+  }
+
+  async function changeAccess(action:'cancel'|'restore'){
+    if (!session || !sub || activating || awaitingPlan || checkoutPlan || verifyPending) return;
+    const cancel = action==='cancel';
+    if(!confirm(cancel
+      ? 'Switch to Free now? Paid features will stop. You can restore access until '+expiry+' IST. This does not issue a refund.'
+      : 'Restore '+sub.plan+' until '+expiry+' IST at no charge?'))return;
+    setActivating(action);
+    setNotice('');
+    setError('');
+    try {
+      await apiAuthed('/billing/membership-access',session.access_token,{method:'POST',
+        body:JSON.stringify({order:sub.provider_subscription_id,action})});
+      setNotice(cancel?'Switched to Free. You can restore your remaining time below.':'Access restored. No payment was taken.');
+      setReview('');
+    }catch{
+      setError('Couldn’t confirm the change. Check your membership below.');
+    }finally{
+      setActivating('');
+      refreshMembership();
+    }
+  }
 
   useEffect(() => {
     api<Plan[]>('/billing/plans')
@@ -95,6 +141,7 @@ export default function SubscriptionPage() {
         method:'POST',body:JSON.stringify({plan:plan.plan,expected:currentPlan})
       });
       setCurrentPlan(result.plan);
+      setReview('');
       setNotice(plan.display_name+' activated for testing. ₹0 paid. See Plan and receipts below.');
       setAttempt(n=>n+1);
     }catch{
@@ -103,19 +150,15 @@ export default function SubscriptionPage() {
     }finally{setActivating('');}
   }
 
-  const handleUpgrade = (plan: Plan) => {
-    if (awaitingPlan || currentPlan === plan.plan) return;
-    if(!session)return router.push('/signup');
-    if (plan.plan === 'free') {
-      router.push('/profile');
-      return;
-    }
-    if(!plan.available)return;
-    if (confirm('Purchase ' + plan.plan + ' for 30 days at ₹' + plan.monthly_price_inr + '? One payment, no automatic renewal.')) {
-      setError('');
-      setCheckoutPlan(plan);
-    }
-  };
+  function handleUpgrade(plan:Plan) {
+    if (locked || currentPlan===plan.plan || currentPlan==='premium') return;
+    if (!session) return router.push('/signup');
+    if (plan.plan==='free') return;
+    setError('');
+    setNotice('');
+    setReview(plan.plan);
+    requestAnimationFrame(()=>document.getElementById('payment-review')?.scrollIntoView({block:'center'}));
+  }
 
   const onCheckoutSuccess = async (result: {
     razorpay_order_id: string;
@@ -123,19 +166,22 @@ export default function SubscriptionPage() {
     razorpay_signature: string;
     plan: string;
   }) => {
+    setVerifyPending(true);
     try {
       await apiAuthed('/billing/confirm-payment', session.access_token, {
         method: 'POST',
         body: JSON.stringify(result),
       });
       setCheckoutPlan(null);
-      setCurrentPlan(result.plan);
-      apiAuthed<NonNullable<typeof history>>('/billing/history',session.access_token).then(setHistory).catch(()=>setError('History unavailable'));
-      // Show success
-      alert('🎉 Subscription activated! Welcome to KALYA ' + result.plan.charAt(0).toUpperCase() + result.plan.slice(1) + '.');
-    } catch (e: any) {
+      setReview('');
+      setError('');
+      setNotice('Payment confirmed. Check your current plan and receipt below.');
+      setVerifyPending(false);
+      refreshMembership();
+    } catch {
       setCheckoutPlan(null);
-      setError('Payment verification pending. Check your history before trying another purchase.');
+      setError('Payment verification pending. Refresh payment status before trying again.');
+      refreshMembership();
     }
   };
 
@@ -158,6 +204,35 @@ export default function SubscriptionPage() {
         </p>
       </Banner>
 
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {session && currentPlan && !planError && <section className="membership-summary pearl">
+        <div>
+          <h2>Current plan · {currentPlan[0].toUpperCase()+currentPlan.slice(1)}</h2>
+          {canCancel && <p>Ends {expiry} IST. You’ll return to Free automatically. No further charges.</p>}
+          {restorable && <p>Your {sub?.plan} access is off. Restore it for free before {expiry} IST.</p>}
+          {currentPlan==='free' && end && !unexpired && <p>Previous membership ended {expiry} IST. Choose a plan to renew.</p>}
+          {currentPlan==='free' && !restorable && !end && <p>Compare plans below. You can keep using Free.</p>}
+          <a href="#receipts">Payments, refunds and receipts ↓</a>
+        </div>
+        {canCancel && <button type="button" className="outline" disabled={locked} onClick={()=>changeAccess('cancel')}>Cancel membership</button>}
+        {restorable && <button type="button" className="ruby" disabled={!!activating || verifyPending || awaitingPlan} onClick={()=>changeAccess('restore')}>Restore access</button>}
+      </section>}
+      {selected && session && !awaitingPlan && !restorable && currentPlan!=='premium' && currentPlan!==selected.plan &&
+        <section id="payment-review" className="membership-summary pearl" aria-label="Review payment">
+          <div>
+            <span className="eyebrow">Review payment</span>
+            <h2>{selected.display_name} · ₹{selected.monthly_price_inr}</h2>
+            <p>One payment for 30 days. No automatic renewal.</p>
+            {currentPlan==='elite' && <p><strong>Upgrading replaces Elite immediately.</strong> Unused days won’t carry over or reduce the price.</p>}
+            {!selected.available && <p role="status">Razorpay checkout is currently unavailable. Your plan won’t change.</p>}
+          </div>
+          <div className="membership-actions">
+            {selected.available && <button type="button" className="ruby" disabled={locked}
+              onClick={()=>{setError('');setCheckoutPlan(selected);}}>Pay ₹{selected.monthly_price_inr} with Razorpay</button>}
+            {selected.demoAvailable && <button type="button" className="outline" disabled={locked} onClick={()=>activateDemo(selected)}>Test activation · ₹0</button>}
+            <button type="button" className="outline" disabled={!!checkoutPlan || !!activating} onClick={()=>{setReview('');router.replace('/subscription',{scroll:false});}}>Cancel</button>
+          </div>
+        </section>}
       {error && (
         <div role="alert"
           style={{
@@ -252,7 +327,7 @@ export default function SubscriptionPage() {
                   {plan.plan === 'free' ? 'Free' : `₹${plan.monthly_price_inr}`}
                 </span>
                 {plan.plan !== 'free' && (
-                  <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>/ month</span>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>/ 30 days</span>
                 )}
               </div>
 
@@ -297,15 +372,15 @@ export default function SubscriptionPage() {
                 })}
               </ul>
 
-              {session && plan.demoAvailable && !isCurrent && (
+              {session && plan.demoAvailable && !isCurrent && currentPlan!=='premium' && !restorable && (
                 <button type="button" className="ruby" style={{width:'100%',minHeight:48,marginBottom:8}}
-                  disabled={!!activating||awaitingPlan||!!checkoutPlan} onClick={()=>activateDemo(plan)}>
+                  disabled={locked} onClick={()=>activateDemo(plan)}>
                   {activating===plan.plan?'Activating…':'Bypass payment · Test '+plan.display_name}
                 </button>
               )}
               {(plan.available||!plan.demoAvailable||!session||isCurrent)&&<button
                 onClick={() => handleUpgrade(plan)}
-                disabled={!!activating || awaitingPlan || isCurrent || !plan.available}
+                disabled={locked || isCurrent || (!!session && (plan.plan==='free' || currentPlan==='premium'))}
                 style={{
                   background: isCurrent ? 'var(--secondary-surface)' : 'var(--primary)',
                   color: isCurrent ? 'var(--text-secondary)' : 'var(--surface)',
@@ -319,14 +394,14 @@ export default function SubscriptionPage() {
                   opacity: isCurrent ? 0.7 : 1,
                 }}
               >
-                {awaitingPlan ? (planError ? 'Plan unavailable' : 'Checking plan...') : isCurrent ? 'Your plan' : !plan.available?'Payment unavailable':!session?'Create account':plan.plan === 'free' ? 'View profile' : 'Upgrade'}
+                {awaitingPlan ? (planError ? 'Plan unavailable' : 'Checking plan...') : isCurrent ? 'Your plan' : !session?'Create account':restorable?'Restore access above':plan.plan === 'free'?'Free after expiry':currentPlan==='premium'?'Available after expiry':review===plan.plan?'Review above':'Upgrade to '+plan.display_name}
               </button>}
             </div>
           );
         })}
       </div>
 
-      {notice&&<p role="status" style={{textAlign:'center'}}>{notice}</p>}
+
       {/* Safety notice */}
       <div
         style={{
@@ -342,10 +417,11 @@ export default function SubscriptionPage() {
         </p>
       </div>
 
-      <section style={{padding:20,overflowWrap:'anywhere'}}>
+      {session && <section id="receipts" style={{padding:20,overflowWrap:'anywhere',scrollMarginTop:100}}>
         <h2>Plan and receipts</h2>
         <p>Fair use applies. One payment covers 30 days. No automatic renewal. Access returns to Free at expiry.</p>
-        {history?.subscription?.current_period_end && <p>Period ends {new Date(history.subscription.current_period_end).toLocaleDateString()}</p>}
+        {history && !history.orders.length && <p>No purchases yet.</p>}
+        <p>Closing checkout does not reverse a completed payment. For a captured payment, use Request refund below. Refunds are reviewed separately.</p>
         {history?.orders.map(o=><div key={o.id} style={{marginBlock:16}}>
           <strong>{o.plan} · {o.id.startsWith('demo_')?'Test activation · ₹0 paid · List price ₹'+o.amount/100:'₹'+o.amount/100+' · '+o.state}</strong>
           {o.refunded_paise>0 && <p>Refunded ₹{o.refunded_paise/100}</p>}
@@ -392,13 +468,14 @@ export default function SubscriptionPage() {
             }}>Print or save PDF</button>
           </article>;
         })}
-      </section>
+      </section>}
       {checkoutPlan && session && (
         <RazorpayCheckout
           plan={checkoutPlan.plan}
+          amount={checkoutPlan.monthly_price_paise}
           onSuccess={onCheckoutSuccess}
           onError={(msg) => setError(msg)}
-          onClose={() => setCheckoutPlan(null)}
+          onClose={() => {setCheckoutPlan(null);setNotice('Checkout closed. Check payment status if you attempted payment.');refreshMembership();}}
         />
       )}
     </div>

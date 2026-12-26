@@ -57,7 +57,7 @@ export default function AiPage() {
         // Check plan entitlement
         apiAuthed('/billing/entitlements', session.access_token)
           .then((ent: any) => setPlan(ent.plan))
-          .catch(() => setPlan('free'));
+          .catch(() => {setPlan('unknown'); setError('Unable to check your plan. Please refresh.');});
         setMessages([
           {
             role: 'assistant',
@@ -204,6 +204,8 @@ export default function AiPage() {
             AI — not a real person
           </div>
         </div>
+        {(plan==='free'||plan==='elite') && <button type="button" className="outline" style={{padding:'6px 10px',fontSize:12}}
+          onClick={()=>router.push('/subscription?plan=premium')}>Upgrade to Premium</button>}
         <button
           onClick={clearHistory}
           style={{
@@ -253,7 +255,7 @@ export default function AiPage() {
             Personal AI is a Premium feature.
           </div>
           <button
-            onClick={() => router.push('/subscription')}
+            onClick={() => router.push('/subscription?plan=premium')}
             style={{
               background: 'var(--primary)',
               color: 'var(--surface)',
@@ -266,7 +268,7 @@ export default function AiPage() {
               whiteSpace: 'nowrap',
             }}
           >
-            View plans
+            View Premium
           </button>
           <button onClick={()=>setShowPlans(false)}>Not now</button>
         </div>

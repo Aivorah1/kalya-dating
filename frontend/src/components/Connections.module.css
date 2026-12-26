@@ -70,3 +70,10 @@
 .shortcuts p { font-size:.875rem; font-weight:400; margin-top:3px; }
 .shortcuts a:hover, .connectButton:hover { translate:0 -2px; box-shadow:var(--shadow); }
 @media(max-width:820px){.shortcuts {grid-template-columns:1fr;gap:10px;}}
+
+.page section.membership {display:flex; align-items:center; gap:16px; flex-wrap:wrap;}
+.page .membership :global(.jewel) {width:52px; margin:0;}
+.membership div {flex:1 1 200px;}
+.membership p {font-size:.9rem; margin-top:4px;}
+.membership .connectButton {margin:0; text-align:center; justify-content:center;}
+@media(max-width:600px){.membership .connectButton{width:100%;}.page .membership :global(.jewel){width:36px;}}
