@@ -121,9 +121,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="eyebrow">Staff workspace</span>
             ) : publicNav ? (
               <>
-                <Link href="/#how">How it works</Link>
-                <Link href="/policies">Safety</Link>
-                <Link href="/subscription">Plans</Link>
+                {home ? <a href="#how">How it works</a> : <Link href="/#how">How it works</Link>}
+                {home ? <a href="#safety">Safety</a> : <Link href="/policies">Safety</Link>}
+                {home ? <a href="#plans">Plans</a> : <Link href="/subscription">Plans</Link>}
               </>
             ) : (
               links(false)
