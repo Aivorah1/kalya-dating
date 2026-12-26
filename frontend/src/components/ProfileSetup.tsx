@@ -66,7 +66,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
       if (!current) return;
       const next = data.steps.findIndex(s => !s.completed);
       if (editing && next >= 0) return router.replace('/onboarding');
-      if (!editing && next < 0) return router.replace('/connect');
+      if (!editing && next < 0) return router.replace('/overview');
       setState(data);
       setStep(next);
     }).catch(e => setError(e.message));
@@ -155,7 +155,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
       setPreview('');
       setState(data);
       const next = data.steps.findIndex(s => !s.completed);
-      if (!editing && next < 0) return router.replace('/connect');
+      if (!editing && next < 0) return router.replace('/overview');
       setStep(editing ? -1 : next);
       window.scrollTo(0, 0);
     } catch (err) {
@@ -171,7 +171,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
       if (submit) await request('review', {method:'POST'});
       const data = await request<Setup>('state');
       const next = data.steps.findIndex(item => !item.completed);
-      if (next < 0) return router.replace('/connect');
+      if (next < 0) return router.replace('/overview');
       setState(data);
       setStep(next);
     } catch {

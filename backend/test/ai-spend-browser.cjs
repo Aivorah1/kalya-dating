@@ -35,7 +35,7 @@ test('Admin spend panel, simulated thresholds, monitor outage',async t=>{
  await page.locator('#login-email').fill(a.email);
  await page.locator('#login-password').fill(a.password);
  await page.locator('button[type=submit]').first().click();
- await page.waitForURL(/\/connect/);
+ await page.waitForURL(/\/overview/);
  await page.goto(origin+'/ai');
  await page.goto(origin+'/operations');
  await page.getByRole('heading',{name:'AI spending'}).waitFor();

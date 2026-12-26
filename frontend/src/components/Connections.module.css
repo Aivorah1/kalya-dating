@@ -54,3 +54,19 @@
 .page .row span{color:var(--primary);font-weight:600}
 .page :global(.banner) .row{margin-top:10px;font-size:.9rem}
 @media(max-width:700px){.profile img{max-height:44svh;object-position:center 30%}.page .profile{gap:18px}.page :global(.banner) .row{gap:6px}}
+
+.discoveryTitle { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.page .connectButton {
+  display:inline-flex; align-items:center; gap:24px; margin-top:22px; padding:12px 26px;
+  border-radius:999px; background:var(--cta); color:var(--ink); font-weight:700;
+  box-shadow:0 6px 18px #96052529;
+}
+.shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.shortcuts a {
+  display:flex; gap:14px; align-items:center; padding:clamp(14px,2vw,24px);
+  background:var(--glass); border:1px solid var(--edge); border-radius:22px;
+}
+.page .shortcuts :global(.jewel) { width:48px; margin:0; flex:none; }
+.shortcuts p { font-size:.875rem; font-weight:400; margin-top:3px; }
+.shortcuts a:hover, .connectButton:hover { translate:0 -2px; box-shadow:var(--shadow); }
+@media(max-width:820px){.shortcuts {grid-template-columns:1fr;gap:10px;}}

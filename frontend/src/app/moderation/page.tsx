@@ -134,7 +134,7 @@ export default function ModerationConsole() {
           <p style={{ color: 'var(--text-secondary)', margin: '4px 0 0' }}>Review reports, manage users, audit actions. {session.user.app_metadata.role==='admin' && <a href="/operations">Open operations</a>}</p>
         </div>
         <button
-          onClick={() => router.push('/')}
+          onClick={() => router.push('/overview')}
           style={{
             background: 'var(--canvas)',
             color: 'var(--text-secondary)',

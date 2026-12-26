@@ -1,5 +1,4 @@
 'use client';
-import { Banner } from '@/components/Pearl';
 import { Jewel } from '@/components/Pearl';
 import { Report } from '@/components/Report';
 import { Portrait } from '@/components/Portrait';
@@ -15,19 +14,15 @@ type Card = {
   is_age_verified: boolean; avatar_url: string; bio: string; languages: string[];
   relationship_intent: string; interests: string[];
 };
-type Summary = { slots: number | null; incoming: unknown[]; outgoing: unknown[] };
-type Dashboard = { person: { display_name: string; is_discoverable: boolean }; inbox: Summary; remaining: number | null };
-
 export default function Connect({ id }: { id?: string }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [dashboard, setDashboard] = useState<Dashboard>();
+  const [visible, setVisible] = useState(false);
   const [card, setCard] = useState<Card>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -42,14 +37,12 @@ export default function Connect({ id }: { id?: string }) {
         const item = await apiAuthed<Card>('/discovery/profiles/' + id, token);
         if (active) setCard(item);
       } else {
-        const [person, inbox, quota, data] = await Promise.all([
-          apiAuthed<Dashboard['person']>('/profiles/me', token),
-          apiAuthed<Summary>('/chat/inbox', token),
-          apiAuthed<{ messagesRemaining: number | null }>('/chat/quota', token),
+        const [person, data] = await Promise.all([
+          apiAuthed<{is_discoverable:boolean}>('/profiles/me', token),
           apiAuthed<{ matches: Card[] }>('/discovery/matches?limit=1', token),
         ]);
         if (active) {
-          setDashboard({ person, inbox, remaining: quota.messagesRemaining });
+          setVisible(person.is_discoverable);
           setCard(data.matches[0]);
         }
       }
@@ -86,18 +79,9 @@ export default function Connect({ id }: { id?: string }) {
 
   if (loading) return <section className="state pearl" role="status"><Jewel art="hearts"/><span className="eyebrow">Connect</span><h1>Finding matches…</h1><p>Looking for people who fit your preferences.</p><div className="dots" aria-hidden>●　●　●</div><Link href="/profile">Discovery preferences</Link></section>;
   return <div className={css.page}>
-    {id ? <Link href="/connect">← Back to discovery</Link> : dashboard && <>
-      <Banner art="hearts" label="Discover">
-      <h1>Welcome, {dashboard.person.display_name}</h1>
-      <div className={css.row}>
-        <span>{dashboard.inbox.slots ?? 'Unlimited'} chat slots left</span>
-        <span>{dashboard.remaining ?? 'Unlimited'} {dashboard.remaining === 1 ? 'message' : 'messages'} left</span>
-        <Link href="/chats">{dashboard.inbox.incoming.length} incoming · {dashboard.inbox.outgoing.length} sent</Link>
-        <Link href="/notifications">Notifications</Link>
-        <Link href="/ai">AI assistant</Link>
-      </div></Banner>
-    </>}
-    {notice && <p role="status">{notice}</p>}
+    {id ? <Link href="/connect">← Back to Connect</Link> : <div className={css.discoveryTitle}>
+      <h1>Connect</h1><Link href="/profile">Discovery preferences</Link>
+    </div>}
     {error && <p role="alert">{error} {/limit|slot/i.test(error)&&<Link href="/subscription">View plans</Link>} <button onClick={() => setRevision(v => v + 1)}>Retry</button></p>}
     {card ? <article className={css.profile}>
       {card.avatar_url ? <Portrait src={card.avatar_url} alt="" /> : <div className="portrait-art"><Jewel art="hearts"/></div>}
@@ -137,7 +121,7 @@ export default function Connect({ id }: { id?: string }) {
         </form>
       </dialog>
     </article> : !error && <section>
-      <Jewel art="hearts"/><h2>{dashboard?.person.is_discoverable ? 'No suitable matches right now' : 'Your profile is hidden'}</h2>
+      <Jewel art="hearts"/><h2>{visible ? 'No suitable matches right now' : 'Your profile is hidden'}</h2>
       <Link href="/profile">Review visibility and preferences</Link> · <button onClick={()=>setRevision(x=>x+1)}>Try again</button>
     </section>}
     <p>Stay safe. Keep your address and financial information private.</p>

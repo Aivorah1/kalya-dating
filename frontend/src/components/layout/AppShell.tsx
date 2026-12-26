@@ -2,16 +2,14 @@
 
 import { Icon } from '@/components/Icon';
 import { IncomingCall } from '@/components/IncomingCall';
-import { createContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useTheme } from '@/components/providers/ThemeProvider';
 
-export const MemberContext = createContext(false);
-
 const NAV_ITEMS = [
-  { href: '/', label: 'Home' },
+  { href: '/overview', label: 'Overview' },
   { href: '/connect', label: 'Connect' },
   { href: '/chats', label: 'Chats' },
   { href: '/ai', label: 'AI' },
@@ -75,6 +73,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const home = normalizedPath === '/';
+  const router = useRouter();
+  useEffect(() => {
+    if (home && identity) router.replace('/overview');
+  }, [home, identity, router]);
   const staff = ['/operations', '/moderation'].includes(normalizedPath);
   const member = !!identity && (protectedPage || home || normalizedPath === '/policies' || normalizedPath === '/subscription');
   const publicNav = !protectedPage && !member;
@@ -99,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <header className={'mast' + (thread ? ' desktop-nav' : '')}>
         <div>
-          <Link className="brand" href={member ? (normalizedPath === '/onboarding' ? '/onboarding' : '/connect') : '/'}>
+          <Link className="brand" href={member ? (normalizedPath === '/onboarding' ? '/onboarding' : '/overview') : '/'}>
             <svg
               width="44"
               height="34"
@@ -162,12 +164,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       {member && identity && !thread && <IncomingCall key={identity} owner={identity} />}
       <main key={protectedPage || normalizedPath === '/subscription' ? identity : undefined}>
-        {protectedPage && !identity ? (
+        {(protectedPage && !identity) || (home && identity) ? (
           <p className="checking" role="status">
             Checking session…
           </p>
         ) : (
-          <MemberContext.Provider value={member}>{children}</MemberContext.Provider>
+          children
         )}
       </main>
       {member && !thread && (

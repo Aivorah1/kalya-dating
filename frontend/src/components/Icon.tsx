@@ -2,7 +2,7 @@ const paths = {
   camera: 'M2 7h5l2-3h6l2 3h5v13H2ZM16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0',
   mic: 'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0ZM5 11a7 7 0 1 0 14 0M12 18v4M8 22h8',
   file: 'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h5',
-  Home: 'M3 10l9-8 9 8v11h-6v-7H9v7H3Z',
+  Overview: 'M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z',
   Connect: 'M12 21L3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z',
   Chats: 'M4 17a9 9 0 1 1 4 3L2 22Z M8 11h.1m4 0h.1m4 0h.1',
   AI: 'M10 4Q11 13 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 1v7m-3.5-3.5h7',

@@ -27,7 +27,7 @@ export default function GoogleCallback() {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (error || !data.session) throw new Error();
       const steps = await apiAuthed<{completed:boolean}[]>('/onboarding/status', data.session.access_token);
-      window.location.replace(steps.every(step => step.completed) ? '/connect' : '/onboarding');
+      window.location.replace(steps.every(step => step.completed) ? '/overview' : '/onboarding');
     }
     login().catch(() => setError('Google sign-in could not finish. Please try again or use email.'));
   }, []);

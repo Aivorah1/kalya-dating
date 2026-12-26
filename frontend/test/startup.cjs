@@ -14,7 +14,7 @@ test('production pages render without server errors', async t => {
     await app.close();
   });
   for (const path of ['/', '/login', '/signup', '/onboarding', '/auth/verify',
-    '/auth/reset', '/forgot-password', '/connect', '/discover/test', '/chats', '/chats/test',
+    '/auth/reset', '/forgot-password', '/overview', '/connect', '/discover/test', '/chats', '/chats/test',
     '/ai', '/ai/companion', '/profile', '/moderation', '/subscription']) {
     const res = await fetch('http://127.0.0.1:' + server.address().port + path);
     assert.equal(res.status, 200, path);

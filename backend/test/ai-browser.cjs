@@ -35,7 +35,7 @@ test('Browser sign-in, free lookups, feedback, preferences and live fictional pr
  await page.locator('#login-email').fill(a.email);
  await page.locator('#login-password').fill(a.password);
  await page.locator('button[type=submit]').first().click();
- await page.waitForURL(/\/connect/);
+ await page.waitForURL(/\/overview/);
  await page.goto(origin+'/ai');
  const send=async msg=>{
    await page.getByLabel('Message',{exact:true}).fill(msg);

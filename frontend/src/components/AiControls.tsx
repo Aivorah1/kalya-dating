@@ -15,6 +15,12 @@ export function problem(e:any){
   if(e.status===500||!e.status)return 'Couldn’t connect. Please try again.';
   return e.message||'Please try again.';
 }
+const reactions = [
+  ['topic', '🤔', 'Wrong topic'], ['fact', '❌', 'Incorrect'], ['long', '🥱', 'Too long'],
+  ['language', '🌐', 'Wrong language'], ['tone', '😟', 'Harsh tone'],
+  ['repeat', '🔁', 'Repetitive'], ['unsafe', '🚩', 'Unsafe'],
+];
+
 export function Feedback({token,id}:{token:string;id?:string}){
   const [vote,setVote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false);
   if(!id)return null;
@@ -25,13 +31,14 @@ export function Feedback({token,id}:{token:string;id?:string}){
       setVote(reason==='undo'?'':reason);
     }catch{setError(true);}finally{setBusy(false);}
   }
-  return <div style={{...row,fontSize:12}} aria-label="Rate this answer">
-    {vote?<><span>Thanks for the feedback</span><button disabled={busy} onClick={()=>rate('undo')}>Undo</button></>:<>
-      <button disabled={busy} onClick={()=>rate('helpful')}>Helpful</button>
-      <select style={{width:'auto',maxWidth:'100%'}} disabled={busy} value="" aria-label="Missed it" onChange={e=>rate(e.target.value)}>
-        <option disabled value="">Missed it?</option>
-        {Object.entries({topic:'Wrong topic',fact:'Incorrect',long:'Too long',language:'Language',tone:'Harsh',repeat:'Repetitive',unsafe:'Unsafe'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-      </select></>}
+  return <div className="answer-feedback" role="group" aria-label="Rate this answer">
+    {vote ? <><span role="status">Thanks for the feedback</span>
+      <button type="button" disabled={busy} onClick={()=>rate('undo')}>Undo</button></> : <>
+      <button type="button" disabled={busy} onClick={()=>rate('helpful')}>Helpful</button>
+      {reactions.map(([reason, emoji, label]) =>
+        <button type="button" key={reason} title={label} aria-label={label} disabled={busy}
+          onClick={()=>rate(reason)}>{emoji}</button>)}
+    </>}
     {error&&<span role="alert">Couldn’t save feedback.</span>}
   </div>;
 }

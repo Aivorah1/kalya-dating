@@ -42,7 +42,7 @@ export default function LoginPage() {
         return;
       }
       const complete = steps.every(s => s.completed);
-      router.replace(complete ? '/connect' : '/onboarding');
+      router.replace(complete ? '/overview' : '/onboarding');
     } catch (err: any) {
       setError('Invalid credentials');
     } finally {
