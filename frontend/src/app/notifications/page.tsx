@@ -12,6 +12,20 @@ type Inbox={ social:boolean; notices:{id:string;kind:string;created_at:string;re
 export default function Notifications(){
   const router=useRouter();
   const [data,setData]=useState<Inbox>();
+  const [reminder,setReminder]=useState('');
+  useEffect(()=>{
+    let active=true;
+    supabase.auth.getSession().then(async ({data:{session}})=>{
+      if(!session)return;
+      const sub=await apiAuthed<{status:string;plan:string;current_period_end:string}|null>('/billing/subscription',session.access_token);
+      if(!active||!sub||!['active','member_paused'].includes(sub.status))return;
+      const end=new Date(sub.current_period_end);
+      const days=(end.getTime()-Date.now())/86400000;
+      if(days<=3 && days>=-7)setReminder(sub.plan+' '+(days>0?'ends ':'ended ')+end.toLocaleString()+'. No automatic charge.');
+      else if(days>3)setReminder(sub.plan+' membership · Access '+(sub.status==='active'?'active':'paused')+' until '+end.toLocaleDateString());
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   async function toggle(social:boolean) {
@@ -42,6 +56,7 @@ export default function Notifications(){
   },[router]);
   useEffect(()=>{void load();},[load]);
   return <section className={css.card}><Banner art="bell" label="Preferences"><h1>Notifications</h1></Banner>
+    {reminder && <p className="notice">{reminder} <button onClick={()=>router.push('/subscription')}>Manage plan</button></p>}
     <div className="columns"><div className="pearl"><h2>Alert settings</h2><DeviceAlerts />
     <p>Alerts are private. Billing and safety updates stay available even if you pause social alerts.</p>
     {error && <p role="alert">{error}</p>}

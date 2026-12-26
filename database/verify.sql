@@ -1,6 +1,9 @@
 -- Read-only checks, run in the SQL Editor as project owner.
 do $verify$
 begin
+  if has_function_privilege('authenticated','public.complete_test_checkout(uuid,public.subscription_plan,public.subscription_plan,jsonb)','execute') or
+     has_function_privilege('anon','public.complete_test_checkout(uuid,public.subscription_plan,public.subscription_plan,jsonb)','execute') then
+    raise exception 'Only the backend may complete a test checkout'; end if;
   if public.kalya_ready() is not true then
     raise exception 'KALYA access, Auth trigger or Realtime check failed';
   end if;

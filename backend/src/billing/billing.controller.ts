@@ -16,7 +16,7 @@ export class BillingController {
   @ApiOperation({ summary: 'List subscription plans (public)' })
   async getPlans(@Query('region') region='IN',@Query('platform') platform='web') {
     return this.billingService.getPlansForDisplay().map(p=>({...p,region,platform,
-      demoAvailable:p.plan!=='free'&&this.billingService.demoEnabled(),
+      demoAvailable:p.plan!=='free'&&this.billingService.publicTestCheckout,
       available:p.plan==='free'||(region==='IN'&&platform==='web'&&this.billingService.checkoutEnabled())}));
   }
 
@@ -38,7 +38,9 @@ export class BillingController {
   }
 
   @Get('history')
-  history(@Request() req: any) { return this.billingService.history(req.user.id); }
+  async history(@Request() req: any) {
+    return {...await this.billingService.history(req.user.id),customer:{name:req.user.display_name,email:req.user.email}};
+  }
 
   @Get('subscription')
   @ApiBearerAuth()
@@ -48,17 +50,22 @@ export class BillingController {
   }
 
   @Post('demo-checkout')
-  demoCheckout(@Request() req:any,@Body() body:{plan:string;expected:string}){
-    return this.billingService.demoCheckout(req.user.id,body.plan,body.expected);
+  demoCheckout(@Request() req:any,@Body() body:{plan:string;expected:string;billing:unknown}){
+    return this.billingService.testCheckout(req.user,body);
+  }
+
+  @Post('quote')
+  quote(@Request() req:any,@Body() body:{plan:string;coupon?:string}) {
+    return this.billingService.quote(req.user.id,body.plan,body.coupon);
   }
 
   @Post('checkout')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create Razorpay checkout order (US-019)' })
-  async createCheckout(@Request() req: any, @Body() body: { plan?: string;tier?:string;billing_period?:string;platform?:string;region?:string }) {
+  async createCheckout(@Request() req: any, @Body() body: { plan?: string;tier?:string;coupon?:string;reviewed?:number;billing_period?:string;platform?:string;region?:string }) {
     if((body.billing_period && !['30_days','monthly'].includes(body.billing_period))||
       (body.platform && body.platform!=='web')||(body.region && body.region!=='IN')) throw new BadRequestException('Unsupported checkout.');
-    return this.billingService.createCheckoutSession(req.user.id, body.plan??body.tier??'');
+    return this.billingService.createCheckoutSession(req.user.id, body.plan??body.tier??'',body.coupon,body.reviewed);
   }
 
   @Post('confirm-payment')

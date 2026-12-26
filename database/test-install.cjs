@@ -28,7 +28,7 @@ try{
  create schema extensions;
  create extension if not exists "uuid-ossp" with schema extensions;
  create extension if not exists pgcrypto with schema extensions;
- create table auth.users(id uuid primary key,raw_user_meta_data jsonb,email_confirmed_at timestamptz);
+ create table auth.users(id uuid primary key,raw_user_meta_data jsonb,raw_app_meta_data jsonb, email text,email_confirmed_at timestamptz);
  create table auth.sessions(id uuid,user_id uuid);
  create function auth.jwt() returns jsonb language sql as 'select null::jsonb';
  create function auth.uid() returns uuid language sql as 'select null::uuid';

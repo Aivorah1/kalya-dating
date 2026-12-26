@@ -12,6 +12,8 @@ declare global {
 interface RazorpayCheckoutProps {
   plan: string;
   amount: number;
+  coupon?: string;
+  customer?:{name:string;email:string};
   onSuccess: (result: {
     razorpay_order_id: string;
     razorpay_payment_id: string;
@@ -27,7 +29,7 @@ interface RazorpayCheckoutProps {
  * Loads the Razorpay SDK script, creates an order via the backend,
  * opens the checkout popup, and calls confirm-payment on success.
  */
-export function RazorpayCheckout({ plan, amount, onSuccess, onError, onClose }: RazorpayCheckoutProps) {
+export function RazorpayCheckout({ plan, amount, coupon, customer, onSuccess, onError, onClose }: RazorpayCheckoutProps) {
   const [loading, setLoading] = useState(true);
   const stopped = useRef(false);
   const checkoutRef = useRef<{ close: () => void } | null>(null);
@@ -73,7 +75,7 @@ export function RazorpayCheckout({ plan, amount, onSuccess, onError, onClose }: 
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, coupon, reviewed:amount }),
       });
       if (inactive()) return;
       if (!orderRes.ok) {
@@ -107,7 +109,7 @@ export function RazorpayCheckout({ plan, amount, onSuccess, onError, onClose }: 
             plan,
           });
         },
-        prefill: {},
+        prefill: {name:customer?.name,email:customer?.email},
         theme: {
           color: '#6A2035',
         },
@@ -148,7 +150,7 @@ export function RazorpayCheckout({ plan, amount, onSuccess, onError, onClose }: 
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, amount]);
+  }, [plan, amount, coupon, customer]);
 
   return (
     <div

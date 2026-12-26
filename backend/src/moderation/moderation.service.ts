@@ -72,7 +72,7 @@ export class ModerationService {
     const [metrics,appeals,refunds,suspensionAppeals]=await Promise.all([
       this.supabase.rpc('operations_summary').throwOnError(),
       this.supabase.from('appeals').select('report_id,statement').eq('state','submitted').limit(100).throwOnError(),
-      this.supabase.from('refund_requests').select('order_id,reason,state').in('state',['requested','reviewing']).limit(100).throwOnError(),
+      this.supabase.from('refund_requests').select('order_id,reason,state,requested_at,checkout_orders!inner(plan,amount,refunded_paise,payment_id,state)').order('requested_at',{ascending:false}).limit(100).throwOnError(),
       this.supabase.from('suspension_appeals').select('id,reason,statement')
         .not('submitted_at','is',null).is('closed_at',null).order('submitted_at').limit(100),
     ]);

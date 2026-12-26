@@ -5,7 +5,7 @@ const {createHash}=require('node:crypto');
 const digest=text=>createHash('sha256').update(text).digest('hex');
 function build(){
   const migrations=fs.readdirSync(path.join(__dirname,'migrations')).filter(s=>s.endsWith('.sql')).sort();
-  if(migrations.length!==23 || migrations.some((name,i)=>!name.startsWith(String(i+1).padStart(3,'0')+'_')))
+  if(migrations.length!==24 || migrations.some((name,i)=>!name.startsWith(String(i+1).padStart(3,'0')+'_')))
     throw Error('Review the migration inventory before creating a new release.');
   const files=[...migrations.map(name=>'migrations/'+name),'seed/001_plans.sql','verify.sql'];
   const sources=files.map(name=>{

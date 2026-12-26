@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { supabase, apiAuthed, api } from '@/lib/supabase';
 import { RazorpayCheckout } from '@/components/billing/RazorpayCheckout';
 
+type Billing={name:string;email:string;address:string;city:string;state:string;pin:string;country:string};
 interface Plan {
   available:boolean;
   demoAvailable?:boolean;
@@ -43,7 +44,7 @@ export default function SubscriptionPage() {
   const [review, setReview] = useState('');
   const [verifyPending, setVerifyPending] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
-  const [history,setHistory] = useState<{orders:{id:string;state:string;plan:string;amount:number;refunded_paise:number;refund_requests:{state:string}|null}[];subscription: {current_period_end:string;provider_subscription_id:string;plan:string;status:string;provider:string}|null; receipts: {id:string;type:string;created_at:string;amount_micros:number;provider_payment_id:string;metadata?:{plan?:string;order_id?:string;list_price_paise?:number}}[]}>();
+  const [history,setHistory] = useState<{customer:{name:string;email:string};bypassAvailable:boolean;orders:{id:string;state:string;plan:string;amount:number;refunded_paise:number;refund_requests:{state:string}|null}[];subscription: {current_period_end:string;provider_subscription_id:string;plan:string;status:string;provider:string}|null; receipts: {invoice?:{number:string;issued:string;supplier:string;address:string;gstin:string;serviceCode:string;placeOfSupply:string;taxBreakdown:string;recipient:string;taxPaise:number;totalPaise:number}|null;id:string;type:string;created_at:string;amount_micros:number;provider_payment_id:string;metadata?:{billing?:Billing;invoice_number?:string;valid_until?:string;plan?:string;order_id?:string;list_price_paise?:number}}[]}>();
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [planError, setPlanError] = useState(false);
@@ -65,6 +66,9 @@ export default function SubscriptionPage() {
         ]);
         if (!active) return;
         setHistory(records);
+        const last=records.receipts.find(r=>r.metadata?.billing)?.metadata?.billing;
+        setBilling({name:last?.name||records.customer?.name||'',email:records.customer?.email||data.session.user.email||'',
+          address:last?.address||'',city:last?.city||'',state:last?.state||'',pin:last?.pin||'',country:'India'});
         setCheckingSession(false);
         if (!['free', 'elite', 'premium'].includes(ent.plan)) throw Error('Unknown plan');
         if (active) setCurrentPlan(ent.plan);
@@ -85,6 +89,12 @@ export default function SubscriptionPage() {
   const unexpired = !!end && end.getTime() > Date.now();
   const restorable = sub?.status === 'member_paused' && unexpired;
   const canCancel = sub?.status === 'active' && unexpired && sub.plan === currentPlan && ['demo','razorpay'].includes(sub.provider);
+  const [billing,setBilling]=useState<Billing>();
+  const [method,setMethod]=useState(false);
+  const testAvailable=history?.bypassAvailable && (!unexpired || sub?.provider==='demo' || currentPlan==='free');
+  const [coupon,setCoupon]=useState('');
+  const [offer,setOffer]=useState('');
+  const [quote,setQuote]=useState<{plan:string;amount:number;credit:number;discount:number;code:string}>();
   const selected = plans.find(p=>p.plan===review && p.plan!=='free');
   const locked = awaitingPlan || !!activating || !!checkoutPlan || verifyPending || restorable;
   const expiry = end?.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
@@ -93,6 +103,18 @@ export default function SubscriptionPage() {
     const plan = new URLSearchParams(window.location.search).get('plan');
     if(plan==='premium'||plan==='elite')setReview(plan);
   },[]);
+
+  const ready=quote && quote.plan===review && quote.code===offer && coupon.trim()===offer ? quote : null;
+  useEffect(()=>{
+    let cancelled=false;
+    setQuote(undefined);
+    if(!selected?.available || !session || awaitingPlan || restorable || currentPlan===review || currentPlan==='premium')return;
+    apiAuthed<{plan:string;amount:number;credit:number;discount:number}>('/billing/quote',session.access_token,
+      {method:'POST',body:JSON.stringify({plan:review,coupon:offer})})
+      .then(q=>{if(!cancelled)setQuote({...q,code:offer});})
+      .catch(()=>{if(!cancelled)setError(offer?'Couldn’t apply this code. Remove it or check the offer.':'Unable to verify price. Refresh to retry.');});
+    return ()=>{cancelled=true;};
+  },[selected,review,offer,session,awaitingPlan,restorable,currentPlan]);
 
   function refreshMembership(){
     setHistory(undefined);
@@ -131,24 +153,32 @@ export default function SubscriptionPage() {
   }, []);
 
   async function activateDemo(plan:Plan){
-    if(!session||!plan.demoAvailable||!currentPlan||awaitingPlan||activating||checkoutPlan)return;
-    if(!confirm('Activate '+plan.display_name+' for 30 days? This replaces your current demo plan. No money will be charged.'))return;
+    if(!session||!testAvailable||!currentPlan||locked||!billing||!method)return;
     setActivating(plan.plan);
     setError('');
     setNotice('');
     try{
-      const result=await apiAuthed<{plan:string}>('/billing/demo-checkout',session.access_token,{
-        method:'POST',body:JSON.stringify({plan:plan.plan,expected:currentPlan})
+      const result=await apiAuthed<{plan:string;order:string}>('/billing/demo-checkout',session.access_token,{
+        method:'POST',body:JSON.stringify({plan:plan.plan,expected:currentPlan,billing})
       });
       setCurrentPlan(result.plan);
       setReview('');
-      setNotice(plan.display_name+' activated for testing. ₹0 paid. See Plan and receipts below.');
-      setAttempt(n=>n+1);
+      setMethod(false);
+      router.replace('/subscription#receipts',{scroll:false});
+      setNotice(plan.display_name+' activated. Payment completed · ₹0. Your test invoice is ready below.');
+      setInvoiceOrder(result.order);
+      refreshMembership();
     }catch{
-      setError('Couldn’t confirm test activation. Refresh your plan and receipts before retrying.');
-      setAttempt(n=>n+1);
+      setError('Couldn’t confirm activation. Check your plan and invoices before retrying.');
+      setMethod(false);
+      refreshMembership();
     }finally{setActivating('');}
   }
+
+  const [invoiceOrder,setInvoiceOrder]=useState('');
+  useEffect(()=>{
+    if(invoiceOrder&&history)document.getElementById(invoiceOrder)?.scrollIntoView({block:'center'});
+  },[invoiceOrder,history]);
 
   function handleUpgrade(plan:Plan) {
     if (locked || currentPlan===plan.plan || currentPlan==='premium') return;
@@ -156,6 +186,8 @@ export default function SubscriptionPage() {
     if (plan.plan==='free') return;
     setError('');
     setNotice('');
+    setInvoiceOrder('');
+    setMethod(false);
     setReview(plan.plan);
     requestAnimationFrame(()=>document.getElementById('payment-review')?.scrollIntoView({block:'center'}));
   }
@@ -218,20 +250,52 @@ export default function SubscriptionPage() {
         {restorable && <button type="button" className="ruby" disabled={!!activating || verifyPending || awaitingPlan} onClick={()=>changeAccess('restore')}>Restore access</button>}
       </section>}
       {selected && session && !awaitingPlan && !restorable && currentPlan!=='premium' && currentPlan!==selected.plan &&
-        <section id="payment-review" className="membership-summary pearl" aria-label="Review payment">
-          <div>
-            <span className="eyebrow">Review payment</span>
-            <h2>{selected.display_name} · ₹{selected.monthly_price_inr}</h2>
-            <p>One payment for 30 days. No automatic renewal.</p>
-            {currentPlan==='elite' && <p><strong>Upgrading replaces Elite immediately.</strong> Unused days won’t carry over or reduce the price.</p>}
-            {!selected.available && <p role="status">Razorpay checkout is currently unavailable. Your plan won’t change.</p>}
-          </div>
-          <div className="membership-actions">
-            {selected.available && <button type="button" className="ruby" disabled={locked}
-              onClick={()=>{setError('');setCheckoutPlan(selected);}}>Pay ₹{selected.monthly_price_inr} with Razorpay</button>}
-            {selected.demoAvailable && <button type="button" className="outline" disabled={locked} onClick={()=>activateDemo(selected)}>Test activation · ₹0</button>}
-            <button type="button" className="outline" disabled={!!checkoutPlan || !!activating} onClick={()=>{setReview('');router.replace('/subscription',{scroll:false});}}>Cancel</button>
-          </div>
+        <section id="payment-review" className="pearl billing-flow" aria-label="Checkout">
+          <span className="eyebrow">{method?'2 of 2 · Payment method':'1 of 2 · Billing details'}</span>
+          <h2>{selected.display_name} · ₹{selected.monthly_price_inr}</h2>
+          <p>30 days of access · No automatic renewal</p>
+          {currentPlan==='elite' && <p>Premium replaces Elite immediately.</p>}
+          {billing && !method && <form onSubmit={e=>{e.preventDefault();setError('');setMethod(true);
+            requestAnimationFrame(()=>document.getElementById('payment-review')?.scrollIntoView({block:'start'}));}}>
+            <div className="billing-fields">
+            {([
+              ['name','Full name','name',90],['email','Verified email','email',254],
+              ['address','Street address','street-address',180],['city','City','address-level2',80],
+              ['state','State or union territory','address-level1',80],['pin','PIN code','postal-code',6],
+              ['country','Country','country-name',40]
+            ] as const).map(([key,label,auto,max])=><label key={key}>{label}
+              <input name={key} autoComplete={auto} required maxLength={max} readOnly={key==='email'||key==='country'}
+                pattern={key==='pin'?'[1-9][0-9]{5}':'.*[^ ].*'} inputMode={key==='pin'?'numeric':'text'}
+                title={key==='pin'?'Enter your six-digit Indian PIN code':undefined}
+                value={billing[key]} onChange={e=>setBilling({...billing,[key]:e.target.value})}/></label>)}
+            </div>
+            <p>These details will appear on your invoice. For testing, you can use a sample address.</p>
+            <button className="ruby" disabled={locked}>Choose payment method</button>
+          </form>}
+          {billing && method && <>
+            <p><strong>{billing.name}</strong> · {billing.email}<br/>{billing.address}, {billing.city}, {billing.state} {billing.pin}, India</p>
+            <button type="button" className="outline" disabled={locked} onClick={()=>setMethod(false)}>Edit billing details</button>
+            <h3>Choose payment method</h3>
+            {testAvailable && <div className="billing-option">
+              <strong>Free testing · 100% discount</strong>
+              <p>No card or UPI details needed. You’ll get a ₹0 test invoice.</p>
+              <button type="button" className="ruby" disabled={locked} onClick={()=>activateDemo(selected)}>
+                {activating?'Activating…':'Bypass payment · ₹0'}</button>
+            </div>}
+            <div className="billing-option">
+            <strong>UPI, card or net banking · Razorpay</strong>
+            {selected.available && <>
+              <label>Offer code <input maxLength={48} disabled={locked} value={coupon} onChange={e=>setCoupon(e.target.value)}/></label>
+              <button type="button" className="outline" disabled={locked || !coupon.trim()} onClick={()=>{setError('');setOffer(coupon.trim());}}>Apply</button>
+              {(coupon||offer)&&<button type="button" disabled={locked} className="outline" onClick={()=>{setError('');setOffer('');setCoupon('');}}>Remove</button>}
+              {ready && <p role="status">Elite credit ₹{(ready.credit/100).toFixed(2)} · Offer ₹{(ready.discount/100).toFixed(2)} · <strong>Total ₹{(ready.amount/100).toFixed(2)}</strong></p>}
+            </>}
+            {!selected.available && <p>Online payments are currently unavailable.</p>}
+            {selected.available && ready && <button type="button" className="outline" disabled={locked}
+              onClick={()=>{setError('');setCheckoutPlan({...selected,monthly_price_paise:ready.amount});}}>Pay ₹{(ready.amount/100).toFixed(2)} with Razorpay</button>}
+            </div>
+          </>}
+            <button type="button" className="outline" disabled={!!checkoutPlan || !!activating} onClick={()=>{setReview('');setMethod(false);router.replace('/subscription',{scroll:false});}}>Cancel</button>
         </section>}
       {error && (
         <div role="alert"
@@ -372,13 +436,7 @@ export default function SubscriptionPage() {
                 })}
               </ul>
 
-              {session && plan.demoAvailable && !isCurrent && currentPlan!=='premium' && !restorable && (
-                <button type="button" className="ruby" style={{width:'100%',minHeight:48,marginBottom:8}}
-                  disabled={locked} onClick={()=>activateDemo(plan)}>
-                  {activating===plan.plan?'Activating…':'Bypass payment · Test '+plan.display_name}
-                </button>
-              )}
-              {(plan.available||!plan.demoAvailable||!session||isCurrent)&&<button
+              <button
                 onClick={() => handleUpgrade(plan)}
                 disabled={locked || isCurrent || (!!session && (plan.plan==='free' || currentPlan==='premium'))}
                 style={{
@@ -395,7 +453,7 @@ export default function SubscriptionPage() {
                 }}
               >
                 {awaitingPlan ? (planError ? 'Plan unavailable' : 'Checking plan...') : isCurrent ? 'Your plan' : !session?'Create account':restorable?'Restore access above':plan.plan === 'free'?'Free after expiry':currentPlan==='premium'?'Available after expiry':review===plan.plan?'Review above':'Upgrade to '+plan.display_name}
-              </button>}
+              </button>
             </div>
           );
         })}
@@ -423,7 +481,7 @@ export default function SubscriptionPage() {
         {history && !history.orders.length && <p>No purchases yet.</p>}
         <p>Closing checkout does not reverse a completed payment. For a captured payment, use Request refund below. Refunds are reviewed separately.</p>
         {history?.orders.map(o=><div key={o.id} style={{marginBlock:16}}>
-          <strong>{o.plan} · {o.id.startsWith('demo_')?'Test activation · ₹0 paid · List price ₹'+o.amount/100:'₹'+o.amount/100+' · '+o.state}</strong>
+          <strong>{o.plan} · {o.id.startsWith('demo_trial_')?'Premium trial · ₹0':o.id.startsWith('demo_')?'Test activation · ₹0 paid · List price ₹'+o.amount/100:'₹'+o.amount/100+' · '+o.state}</strong>
           {o.refunded_paise>0 && <p>Refunded ₹{o.refunded_paise/100}</p>}
           {o.state==='pending' && <p>Awaiting payment confirmation. Check your receipt before paying again. <button onClick={()=>window.location.reload()}>Refresh status</button></p>}
           {o.state==='captured' && !o.id.startsWith('demo_') && (o.refund_requests ? <p>Refund · {o.refund_requests.state}</p> :
@@ -438,15 +496,30 @@ export default function SubscriptionPage() {
         </div>)}
         {history && <button style={{color:'var(--primary)'}} onClick={()=>window.location.reload()}>Refresh payment status</button>}
         {history?.receipts.map(r=>{
+          const invoice=r.invoice;
+          const bill=r.metadata?.billing;
           const demo=r.provider_payment_id?.startsWith('demo_');
-          return <article key={r.id} className="receipt" style={{padding:16,marginBlock:12,border:'1px solid var(--border)',borderRadius:12}}>
-            <h3>KALYA · {demo?'Test receipt':r.type==='refund'?'Refund receipt':'Payment receipt'}</h3>
+          return <article id={r.metadata?.order_id} key={r.id} className="receipt" style={{padding:16,marginBlock:12,border:'1px solid var(--border)',borderRadius:12}}>
+            <h3>KALYA · {invoice?'Tax invoice':bill?'Test invoice':demo?'Test receipt':r.type==='refund'?'Refund receipt':'Payment receipt'}</h3>
             {demo&&<strong>Simulation only · No money collected</strong>}
             <p>{new Date(r.created_at).toLocaleString()} · {r.metadata?.plan}</p>
+            {bill && <div>
+              <h4>Invoice {r.metadata?.invoice_number}</h4>
+              <p>Bill to {bill.name}<br/>{bill.email}<br/>{bill.address}, {bill.city}, {bill.state} {bill.pin}, {bill.country}</p>
+              <p>Payment completed · Bypass payment · 100% discount (−₹{(r.metadata?.list_price_paise||0)/100})</p>
+              <p>Access through {new Date(r.metadata?.valid_until||'').toLocaleString()} unless cancelled or replaced.</p>
+            </div>}
             <p>Receipt ID · {r.id}<br/>Order · {r.metadata?.order_id||'—'}<br/>Reference · {r.provider_payment_id}</p>
             {demo&&r.metadata?.list_price_paise!=null&&<p>Plan price · ₹{r.metadata.list_price_paise/100}</p>}
             <strong>{r.type==='refund'?'Refunded':'Paid'} · ₹{(r.amount_micros/1000000).toFixed(2)} INR</strong>
-            <p>Payment record only. This is not a tax invoice.</p>
+             {invoice ? <div>
+              <p>Invoice {invoice.number} · {invoice.issued}</p>
+              <p>{invoice.supplier}<br/>{invoice.address}<br/>GSTIN {invoice.gstin}</p>
+              <p>Bill to {invoice.recipient} · Place of supply {invoice.placeOfSupply}</p>
+              <p>KALYA membership · SAC {invoice.serviceCode} · Qty 1</p>
+              <p>Taxable value ₹{((invoice.totalPaise-invoice.taxPaise)/100).toFixed(2)}<br/>{invoice.taxBreakdown}<br/>Total tax ₹{(invoice.taxPaise/100).toFixed(2)}</p>
+              <strong>Total including tax ₹{(invoice.totalPaise/100).toFixed(2)}</strong>
+            </div> : <p>Payment record only. This is not a tax invoice.</p>}
             <button type="button" onClick={e=>{
               const receipt=e.currentTarget.closest('article');
               if(!receipt)return;
@@ -472,7 +545,7 @@ export default function SubscriptionPage() {
       {checkoutPlan && session && (
         <RazorpayCheckout
           plan={checkoutPlan.plan}
-          amount={checkoutPlan.monthly_price_paise}
+          customer={billing} coupon={offer} amount={checkoutPlan.monthly_price_paise}
           onSuccess={onCheckoutSuccess}
           onError={(msg) => setError(msg)}
           onClose={() => {setCheckoutPlan(null);setNotice('Checkout closed. Check payment status if you attempted payment.');refreshMembership();}}

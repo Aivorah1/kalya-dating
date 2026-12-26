@@ -15,7 +15,7 @@ type Ops={
   appeals:{report_id:string;statement:string}[];
   suspensionAppeals:{id:string;reason:string;statement:string}[];
   suspensionAppealsUnavailable?:boolean;
-  refunds:{order_id:string;reason:string;state:string}[];
+  refunds:{requested_at:string;checkout_orders:{amount:number;refunded_paise:number;payment_id:string;plan:string;state:string};order_id:string;reason:string;state:string}[];
   reviews:{user_id:string;status:string}[];
 };
 export default function Operations() {
@@ -72,9 +72,13 @@ export default function Operations() {
       </aside>)}
       <h2>Refund requests</h2>
       <p>Review the payment in Razorpay. Only a confirmed provider refund changes access.</p>
-      {data.refunds.map(r=><aside key={r.order_id}>{r.order_id} · {r.state}<p>{r.reason}</p>
+      {data.refunds.map(r=><aside key={r.order_id}><strong>{r.checkout_orders.plan} · {r.checkout_orders.state==='refunded'?'processed':r.state}</strong>
+        <p>{new Date(r.requested_at).toLocaleString()} · {r.order_id} · {r.checkout_orders.payment_id}</p>
+        <p>Paid ₹{r.checkout_orders.amount/100} · Refunded ₹{r.checkout_orders.refunded_paise/100} · Remaining ₹{(r.checkout_orders.amount-r.checkout_orders.refunded_paise)/100}</p>
+        <p>{r.reason}</p>
+        {r.checkout_orders.state==='captured' && ['requested','reviewing'].includes(r.state) && <>
         <button onClick={()=>run('refunds/'+r.order_id,{state:'reviewing'})}>Start review</button>
-        <button onClick={()=>run('refunds/'+r.order_id,{state:'declined'})}>Decline request</button>
+        <button onClick={()=>run('refunds/'+r.order_id,{state:'declined'})}>Decline request</button></>}
       </aside>)}
       {data.reviews.length > 0 && <><h2>Age reviews</h2>
       <p>Use only an approved external check. Record a reference, never identity documents.</p>

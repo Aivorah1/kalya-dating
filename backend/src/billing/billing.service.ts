@@ -25,6 +25,20 @@ export interface CheckoutSession {
   period: string;
 }
 
+// Only publish snapshots supplied by the billing operator after approval.
+// Never derive a tax rate or issue a new invoice number when rendering history.
+export function approvedInvoice(receipt:any, invoice:any) {
+  if(receipt.provider!=='razorpay'||receipt.status!=='completed'||receipt.type!=='charge'||
+    !receipt.provider_payment_id?.startsWith('pay_')||invoice?.approved!==true||
+    invoice.paymentId!==receipt.provider_payment_id||!Number.isSafeInteger(invoice.totalPaise)||
+    invoice.totalPaise<=0||invoice.totalPaise*10000!==Number(receipt.amount_micros)||
+    !Number.isSafeInteger(invoice.taxPaise)||invoice.taxPaise<0||invoice.taxPaise>=invoice.totalPaise||
+    !['number','issued','supplier','address','gstin','serviceCode','placeOfSupply','taxBreakdown','recipient']
+      .every(k=>typeof invoice[k]==='string'&&invoice[k].trim()&&invoice[k].length<=500))return null;
+  const {number,issued,supplier,address,gstin,serviceCode,placeOfSupply,taxBreakdown,recipient,taxPaise,totalPaise}=invoice;
+  return {number,issued,supplier,address,gstin,serviceCode,placeOfSupply,taxBreakdown,recipient,taxPaise,totalPaise};
+}
+
 @Injectable()
 export class BillingService {
   private supabase: SupabaseClient;
@@ -94,23 +108,51 @@ export class BillingService {
     },
   };
 
-  demoEnabled(): boolean {
-    return this.config.get('razorpay.bypassEnabled')===true &&
-      ['development','test'].includes(this.config.get<string>('env')||'') &&
-      process.env.HOST==='127.0.0.1' &&
-      /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(this.config.get<string>('supabase.url')||'') &&
-      !this.keyId.startsWith('rzp_live_');
+  // Set to false and redeploy the API to end public testing for new checkouts.
+  readonly publicTestCheckout = true;
+
+  async testCheckout(user:{id:string;email:string},body:any) {
+    if(!this.publicTestCheckout) throw new BadRequestException('Payment bypass is closed.');
+    if(!['elite','premium'].includes(body?.plan)||!['free','elite'].includes(body?.expected)||!user.email)
+      throw new BadRequestException('Choose a valid plan.');
+    const field=(key:string,max:number)=>{
+      const value=body.billing?.[key];
+      if(typeof value!=='string'||!value.trim()||value.length>max||/[\x00-\x1f\x7f]/.test(value))
+        throw new BadRequestException('Check your billing details.');
+      return value.trim();
+    };
+    const billing={name:field('name',90),address:field('address',180),city:field('city',80),
+      state:field('state',80),pin:field('pin',6),country:'India',email:user.email};
+    if(!/^[1-9][0-9]{5}$/.test(billing.pin))throw new BadRequestException('Enter a valid six-digit PIN code.');
+    const {data,error}=await this.supabase.rpc('complete_test_checkout',{
+      actor:user.id,tier:body.plan,expected:body.expected,billing,
+    });
+    if(error||data?.plan!==body.plan)throw new BadRequestException('Refresh your plan and check for pending payments.');
+    return {...data,simulated:true,amount:0,status:'completed'};
   }
 
-  async demoCheckout(user:string,plan:string,expected:string){
-    if(!this.demoEnabled())throw new UnauthorizedException('Test checkout is disabled.');
-    if(!['elite','premium'].includes(plan)||!['free','elite','premium'].includes(expected))
-      throw new BadRequestException('Choose a valid plan.');
-    const {data,error}=await this.supabase.rpc('demo_checkout',{
-      actor:user,tier:plan,price:this.plans[plan].monthlyPricePaise,expected,
-    });
-    if(error||data?.plan!==plan)throw new BadRequestException('Refresh your plan and try again.');
-    return {...data,simulated:true};
+  async quote(user:string,plan:string,coupon='') {
+    if(!['elite','premium'].includes(plan)||typeof coupon!=='string'||coupon.length>48)
+      throw new BadRequestException('Choose a valid plan and offer.');
+    const price=this.plans[plan].monthlyPricePaise;
+    const sub=await this.getSubscription(user);
+    let credit=0;
+    if(plan==='premium'&&sub?.plan==='elite'&&sub.provider==='razorpay'&&sub.status==='active'){
+      const days=Math.min(30,Math.max(0,Math.floor((Date.parse(sub.current_period_end)-Date.now())/86400000)));
+      const {data,error}=await this.supabase.from('checkout_orders').select('amount,refunded_paise')
+        .eq('user_id',user).eq('id',sub.provider_subscription_id).eq('plan','elite').eq('state','captured').maybeSingle();
+      if(error||!data) throw new BadRequestException('Could not verify upgrade credit.');
+      credit=Math.floor(Math.min(29900,data.amount-data.refunded_paise)*days/30);
+    }
+    let discount=0;
+    if(coupon.trim()){
+      const percent=Number(process.env.KALYA_OFFER_PERCENT);
+      if(coupon.trim().toUpperCase()!==process.env.KALYA_OFFER_CODE?.trim().toUpperCase()||
+        !(Date.parse(process.env.KALYA_OFFER_END||'')>Date.now())||!Number.isInteger(percent)||percent<1||percent>90)
+        throw new BadRequestException('Invalid or expired offer.');
+      discount=Math.floor((price-credit)*percent/100);
+    }
+    return {plan,price,credit,discount,amount:price-credit-discount};
   }
 
   checkoutEnabled(): boolean {
@@ -161,7 +203,7 @@ export class BillingService {
     const {data,error:failed}=await this.supabase.from('subscriptions')
       .update({status:cancel?'member_paused':'active',cancelled_at:cancel?now:null,updated_at:now})
       .eq('user_id',user).eq('provider_subscription_id',order).eq('plan',purchase.plan)
-      .in('provider',this.demoEnabled()?['razorpay','demo']:['razorpay'])
+      .in('provider',['razorpay','demo'])
       .eq('status',cancel?'active':'member_paused')
       .lte('current_period_start',now).gt('current_period_end',now)
       .select('status,current_period_end').maybeSingle();
@@ -184,7 +226,7 @@ export class BillingService {
    * In production this calls razorpay.orders.create().
    * No simulated purchases are accepted.
    */
-  async createCheckoutSession(userId: string, plan: string): Promise<CheckoutSession> {
+  async createCheckoutSession(userId: string, plan: string, coupon='', reviewed?:number): Promise<CheckoutSession> {
     const planDef = this.plans[plan];
     if (!['elite','premium'].includes(plan) || !planDef) {
       throw new BadRequestException('Invalid plan. Choose free, elite, or premium.');
@@ -200,7 +242,9 @@ export class BillingService {
       throw new BadRequestException('Restore your remaining access before buying another plan.');
     }
     const currency = 'INR';
-    const amount = planDef.monthlyPricePaise;
+    const {amount,credit,discount}=await this.quote(userId,plan,coupon);
+    if((reviewed!==undefined || credit || discount) && reviewed!==amount)
+      throw new BadRequestException('The price changed. Review your total again.');
 
     // PRODUCTION: create real Razorpay order
     if (!this.razorpay || !this.checkoutEnabled()) {
@@ -229,7 +273,7 @@ export class BillingService {
       notes: {
         user_id: userId,
         plan,
-        app: 'kalya',
+        app: 'kalya', credit_paise:String(credit), discount_paise:String(discount),
       },
     });
 
@@ -303,16 +347,17 @@ export class BillingService {
 
   async history(user: string) {
     const {data, error} = await this.supabase.from('billing_transactions')
-      .select('id,created_at,amount_micros,type,status,provider_payment_id,metadata').eq('user_id',user)
+      .select('id,created_at,amount_micros,type,status,provider,provider_payment_id,metadata').eq('user_id',user)
       .order('created_at',{ascending:false}).limit(50);
     if (error) throw new BadRequestException('History unavailable');
     const orders=await this.supabase.from('checkout_orders')
       .select('id,plan,amount,refunded_paise,state,created_at,refund_requests(state)')
       .eq('user_id',user).order('created_at',{ascending:false}).limit(20).throwOnError();
-    const receipts=(data||[]).map(({metadata,...receipt})=>({...receipt,metadata:{
+    const receipts=(data||[]).map(({metadata,...receipt})=>({...receipt,invoice:approvedInvoice(receipt,metadata?.invoice),metadata:{
+      ...(receipt.provider==='demo'&&metadata?.invoice_number ? {billing:metadata.billing,invoice_number:metadata.invoice_number,valid_until:metadata.valid_until}:{}),
       plan:metadata?.plan,order_id:metadata?.order_id,list_price_paise:metadata?.list_price_paise
     }}));
-    return { orders:orders.data, receipts, subscription:await this.getSubscription(user) };
+    return { bypassAvailable:this.publicTestCheckout, orders:orders.data, receipts, subscription:await this.getSubscription(user) };
   }
 
   private verifySignature(body: string, signature: string, secret: string = this.webhookSecret): boolean {
