@@ -1,0 +1,3 @@
+# Mobile packaging
+
+This Capacitor shell requires an approved deployment of the Next.js app. The default local page does not send sign-in information anywhere. In this directory install dependencies, run `node configure.cjs https://YOUR-APP-ORIGIN`, then `npm run android` or `npm run ios` once and `npm run sync` after changes. Use Android Studio or Xcode on macOS to set app signing, add camera and microphone permission descriptions and test on physical devices before distribution. Configure the deployed app's Supabase redirect allowlist. Native push, store billing and device validation remain pending.

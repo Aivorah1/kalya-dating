@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>KALYA</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        background: #fff6ef;
+        color: #36150e;
+      }
+      body {
+        margin: 0;
+        box-sizing: border-box;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        background: radial-gradient(ellipse at top right, #ffc1ba80, transparent 60%);
+        padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+      }
+      h1 {
+        font:
+          500 2rem Georgia,
+          serif;
+        letter-spacing: 0.23em;
+        color: #960525;
+      }
+      kalya-hearts {
+        display: block;
+        width: min(100vw, 55vh, 560px);
+        height: auto;
+        margin: auto;
+        aspect-ratio:852/736;
+        background:url('scene.webp') center/contain no-repeat;
+        touch-action:pan-y;
+      }
+      kalya-hearts[ready] {
+        background: radial-gradient(ellipse at 56% 85%, #a3353540, transparent 21%) center / 100% 100% no-repeat;
+      }
+      p {
+        max-width: 30ch;
+        margin: 24px auto;
+        padding: 0 20px;
+        font:
+          1rem/1.6 system-ui,
+          sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          background: #2b1922;
+          color: #fff6ef;
+        }
+        h1 {
+          color: #ffb6b6;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>KALYA</h1>
+    <kalya-hearts aria-hidden="true"></kalya-hearts>
+    <p>This build needs an approved HTTPS deployment. Contact the build administrator.</p>
+    <script src="live-hearts.js"></script>
+  </body>
+</html>

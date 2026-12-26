@@ -1,0 +1,65 @@
+# Overlay for compose.yaml. Start one replica of each explicitly selected profile.
+x-worker: &worker
+  build: ./backend
+  init: true
+  restart: "on-failure:3"
+  read_only: true
+  tmpfs: [/tmp]
+  depends_on:
+    api:
+      condition: service_healthy
+services:
+  scan:
+    <<: *worker
+    profiles: [scan]
+    env_file: ./backend/.env.scan
+    volumes:
+      - scan_socket:/run/kalya:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      sanitizer:
+        condition: service_started
+    command: ["node","workers/schedule.cjs","scan"]
+  push:
+    <<: *worker
+    profiles: [push]
+    env_file: ./backend/.env.push
+    command: ["node","workers/schedule.cjs","push"]
+  reconcile:
+    <<: *worker
+    profiles: [reconcile]
+    env_file: ./backend/.env.reconcile
+    command: ["node","workers/schedule.cjs","reconcile"]
+
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [scan]
+    restart: unless-stopped
+    volumes:
+      - signatures:/var/lib/clamav
+    networks: [antivirus, signature_updates]
+  sanitizer:
+    build: ./scanner
+    profiles: [scan]
+    init: true
+    restart: unless-stopped
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=192m"]
+    mem_limit: 768m
+    pids_limit: 64
+    cpus: 2
+    volumes:
+      - scan_socket:/run/kalya
+    networks: [antivirus]
+    depends_on: [clamav]
+networks:
+  antivirus:
+    internal: true
+  signature_updates: {}
+volumes:
+  signatures: {}
+  scan_socket: {}

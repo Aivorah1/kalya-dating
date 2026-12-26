@@ -1,0 +1,54 @@
+.card {
+  width: min(620px, calc(100% - 28px));
+  margin: clamp(18px, 5vw, 58px) auto 40px;
+  padding: clamp(18px, 5vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  box-shadow: 0 12px 40px #48112609;
+}
+.card > *, .card label, .card fieldset { min-width: 0; margin: 0; }
+.card h1 { font: 600 clamp(28px, 5vw, 38px)/1.15 var(--font-display); }
+.card small { color: var(--primary); letter-spacing: .14em; font-weight: 700; font-size: 11px; }
+.card p { color: var(--text-secondary); font-size: 15px; }
+.card [role=alert] { color: var(--danger); }
+.card progress { width: 100%; height: 6px; accent-color: var(--primary); }
+.card label, .card legend { font-weight: 500; font-size: 14px; }
+.card :where(input:not([type=checkbox],[type=radio]),select,textarea,button,a) {
+  display: block; width: 100%; border-radius: 12px; padding: 12px;
+  color: var(--text-primary); background: var(--surface); border: 1px solid var(--border);
+  font-size: 16px; font-family: inherit; margin-top: 5px;
+}
+.card :is(button,a,summary) { cursor: pointer; text-decoration: none; color: var(--primary); font-weight: 600; }
+.card button.save { color: var(--surface); background: var(--primary); }
+.card :is(button,a):hover { border-color: var(--primary); }
+.card fieldset { border: 0; padding: 0; }
+.card legend { margin-bottom: 12px; color: var(--text-secondary); }
+.card aside { padding: 16px; background: var(--canvas); border-radius: 12px; }
+.card label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.card input[type=checkbox] { accent-color: var(--primary); flex: none; width: 19px; height: 19px; }
+.grid, .avatars { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.avatars { grid-template-columns: repeat(3,1fr); }
+.avatars label { position: relative; cursor: pointer; }
+.avatars input { position: absolute; opacity: 0; }
+.avatars img, .portrait { display: block; border-radius: 50%; width: min(100%,120px); height:auto; aspect-ratio: 1; object-fit: cover; margin: auto; }
+.avatars input:is(:checked,:focus-visible) + img { outline: 3px solid var(--primary); outline-offset: 2px; }
+@media(max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+.card {background:var(--panel);border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:var(--radius-card);animation:appear .28s ease-out}
+.card h1{font-weight:450;font-size:clamp(1.9rem,3vw,2.8rem)}
+.card :is(button,a){border-radius:999px;min-height:46px}
+.card button.save{background:var(--cta);color:var(--ink);box-shadow:0 5px 18px #96052520}
+.card button:enabled:hover{translate:0 -2px}
+.card:has(> :global(.columns)){width:min(1100px,calc(100% - 32px));padding:0;background:none;box-shadow:none;border:0}
+.card > :global(.jewel){margin:auto}
+.card:has(> :global(.jewel)) > :is(h1,small){text-align:center}
+.card:has(> :global(.jewel)) > :global(.notice){text-align:center}
+.card details{border-top:1px solid var(--border);padding-top:12px}
+.card summary{min-height:44px;padding-block:10px}
+.card aside{background:var(--secondary-surface)}
+.card .portrait{width:clamp(105px,14vw,180px);border:5px solid var(--edge);box-shadow:var(--shadow)}
+@keyframes appear{from{opacity:0;transform:translateY(10px)}}

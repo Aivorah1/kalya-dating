@@ -1,0 +1,120 @@
+const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto');
+const fixture=require('./local-fixture.cjs');
+test('Decline, withdrawal and cooldown must agree for both participants',async t=>{
+ const {member,admin}=await fixture(t);
+ const a=await member('Pear','male'),b=await member('Plum');
+ for(const action of ['decline','withdraw']){
+   const req=await a.send(b);
+   await (action==='decline'?b:a).respond(req,action);
+   assert.equal((await a.inbox()).outgoing.length,0);
+   assert.equal((await b.inbox()).incoming.length,0);
+   for(const u of [a,b])assert.equal((await u.inbox()).chats.length,0);
+   await b.respond(req,'accept',400);
+   await a.send(b,400);
+   await admin.from('connection_requests').update({responded_at:new Date(Date.now()-25*3600000).toISOString()}).eq('id',req.id).throwOnError();
+ }
+ assert.ok((await a.send(b)).id);
+});
+test('Device opt-in, preferences and removal',async t=>{
+ const {member,admin}=await fixture(t);
+ const a=await member('Berry');
+ const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/'+randomUUID(),keys:{auth:'fixture',p256dh:'fixture'}};
+ for(const enabled of [true,false]){
+ await a.api('/profiles/device',{enabled,subscription});
+ const rows=await admin.from('web_devices').select('owner').eq('owner',a.id).throwOnError();
+ assert.equal(rows.data.length,enabled?1:0);
+ await a.api('/profiles/notices',{social:enabled});
+ }
+});
+test('Member profile, calls, suspension, restoration and account deletion',async t=>{
+ process.env.DUAL_APPROVAL='true';
+ const {member,admin}=await fixture(t);
+ const a=await member('Rose','male'),b=await member('Iris'),staff=await member('Manager'),other=await member('Reviewer');
+ for(const user of [staff,other])assert.ifError((await admin.auth.admin.updateUserById(user.id,{app_metadata:{role:'admin'}})).error);
+ const post=(u,p,v)=>u.api(p,v,201,'POST');
+ for(const path of ['/chat/requests/incoming','/chat/requests/outgoing','/chat/conversations','/discovery/preferences','/discovery/profiles/'+b.id,'/onboarding/status','/calls/quota'])await a.api(path);
+ for(const path of ['/moderation/reports','/moderation/reports/stats','/moderation/logs'])await staff.api(path);
+ await a.api('/me/profile',{bio:'I enjoy music'},200,'PATCH');
+ await a.api('/profiles/me',{bio:'I enjoy singing'});
+ assert.equal((await a.api('/profiles/me')).bio,'I enjoy singing');
+ const id=(await b.respond(await a.send(b),'accept')).chat.id;
+ await a.api('/calls/start',{calleeId:b.id,callType:'voice'},403,'POST');
+ await a.update({plan:'premium'});
+ const call='/calls/'+(await post(a,'/calls/start',{calleeId:b.id,callType:'voice'})).id;
+ const ice={candidate:{candidate:'candidate:1 1 UDP 12345 127.0.0.1 5000 typ host'}};
+ await a.api(call+'/ice',{},400,'POST');
+ await post(a,call+'/ice',ice);
+ assert.equal((await admin.from('call_signaling').select('id').eq('session_id',call.split('/')[2]).eq('kind','ice').throwOnError()).data.length,1);
+ await b.api(call+'/decline',{});
+ await a.api(call+'/ice',ice,400,'POST');
+ for(const user of [a,b])await user.api('/calls/history/'+id);
+ const proposal=await post(staff,'/moderation/users/'+a.id+'/suspend',{reason:'Test review',durationHours:2});
+ await other.api('/moderation/suspensions/'+proposal.id,{approved:true});
+ await a.api('/me',undefined,403);
+ const appeal={email:a.email,password:a.password,statement:'Please review this test decision again.'};
+ await a.api('/auth/suspension-appeal',{...appeal,password:'invalid-password'},401,'POST');
+ assert.equal((await post(a,'/auth/suspension-appeal',appeal)).submitted,true);
+ await a.api('/auth/suspension-appeal',appeal,403,'POST');
+ await a.api('/me',undefined,403);
+ const independent=await member('Independent');
+ assert.ifError((await admin.auth.admin.updateUserById(independent.id,{app_metadata:{role:'admin'}})).error);
+ const item=(await independent.api('/moderation/operations')).suspensionAppeals.find(row=>row.statement===appeal.statement);
+ assert.ok(item);
+ const route='/moderation/suspension-appeals/'+item.id;
+ for(const who of [staff,other])await who.api(route,{restore:true},400);
+ await b.api(route,{restore:true},403);
+ await independent.api(route,{restore:true});
+ await independent.api(route,{restore:true},400);
+ await a.api('/me');
+ process.env.DUAL_APPROVAL='false';
+ await post(other,'/moderation/users/'+a.id+'/suspend',{reason:'Second review'});
+ await post(a,'/auth/suspension-appeal',appeal);
+ const next=(await independent.api('/moderation/operations')).suspensionAppeals.find(row=>row.statement===appeal.statement);
+ assert.notEqual(next.id,item.id);
+ await independent.api('/moderation/suspension-appeals/'+next.id,{restore:false});
+ await a.api('/me',undefined,403);
+ await post(other,'/moderation/users/'+a.id+'/unsuspend',{});
+ await a.api('/me');
+ for(const [user,path] of [[a,'/me'],[b,'/profiles/me']]){
+   const del=(password,confirm,code)=>user.api(path,{password,confirm},code,'DELETE');
+   await del(user.password,false,403);
+   await del('invalid',true,403);
+   await user.api('/me');
+   await del(user.password,true,200);
+   await user.api('/me',undefined,[401,403]);
+   const state=(await admin.from('profiles').select('deleted_at,is_discoverable,is_active').eq('id',user.id).single().throwOnError()).data;
+   assert.ok(state.deleted_at&&!state.is_discoverable&&!state.is_active);
+ }
+});
+test('Signed checkout, duplicate plan refusal, replay and expiry using a local payment double',async t=>{
+ const secret=randomUUID();
+ Object.assign(process.env,{RAZORPAY_KEY_ID:'rzp_test_local',RAZORPAY_KEY_SECRET:secret,RAZORPAY_WEBHOOK_SECRET:secret});
+ const {app,admin,member,endpoint}=await fixture(t);
+ const a=await member('Willow','male');
+ const service=app.get(require('../dist/billing/billing.service').BillingService);
+ const order='order_'+randomUUID(),payment='pay_'+randomUUID();
+ const entity={id:payment,order_id:order,currency:'INR',amount:79900,amount_refunded:0,status:'captured'};
+ let orders=0;
+ service.razorpay={orders:{create:async params=>{orders++;return {...params,id:order}},
+   fetch:async id=>({id,status:'created',amount:79900,amount_paid:0,currency:'INR'})},payments:{fetch:async()=>entity}};
+ const checkout=code=>a.api('/billing/checkout',{plan:'premium'},code,'POST');
+ assert.equal((await checkout(201)).amount,79900);
+ assert.equal((await checkout(201)).orderId,order);
+ assert.equal(orders,1);
+ service.razorpay.orders.fetch=async id=>({id,status:'paid',amount:79900,amount_paid:79900,currency:'INR'});
+ await checkout(400);
+ const sign=value=>require('crypto').createHmac('sha256',secret).update(value).digest('hex');
+ await a.api('/billing/confirm-payment',{plan:'premium',razorpay_order_id:order,razorpay_payment_id:payment,razorpay_signature:sign(order+'|'+payment)},[200,201],'POST');
+ assert.equal((await a.api('/billing/subscription')).plan,'premium');
+ await checkout(400);
+ assert.equal(orders,1);
+ const body=JSON.stringify({event:'payment.captured',payload:{payment:{entity}}});
+ const replay=await fetch(endpoint+'/billing/webhook',{method:'POST',body,headers:{'Content-Type':'application/json','x-razorpay-signature':sign(body)}});
+ assert.equal(replay.status,200);
+ assert.equal((await a.api('/billing/history')).receipts.length,1);
+ await admin.from('subscriptions').update({current_period_start:new Date(Date.now()-32*86400000).toISOString(),current_period_end:new Date(Date.now()-1000).toISOString()}).eq('user_id',a.id).throwOnError();
+ assert.equal((await a.api('/billing/entitlements')).plan,'free');
+ assert.equal((await a.api('/ai/personal',{message:'Hello'},201,'POST')).provider,'local');
+ await a.api('/ai/personal',{message:'Write a poem'},400,'POST');
+ assert.equal((await a.api('/billing/history')).receipts.length,1);
+});
