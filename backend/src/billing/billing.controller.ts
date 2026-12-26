@@ -1,8 +1,9 @@
 import { AccessLevel } from '../auth/access.guard';
 import {
-  HttpCode, Query, BadRequestException, Controller, Get, Post, Body, Request, Headers,
+  Res, HttpCode, Query, BadRequestException, Controller, Get, Post, Body, Request, Headers,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { BillingService } from './billing.service';
 
 @ApiTags('billing')
@@ -45,8 +46,9 @@ export class BillingController {
   @Get('subscription')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current subscription' })
-  async getSubscription(@Request() req: any) {
-    return this.billingService.getSubscription(req.user.id);
+  async getSubscription(@Request() req: any, @Res() response: Response) {
+    // Nest otherwise sends an empty HTTP 200 for a member with no purchase.
+    response.json(await this.billingService.getSubscription(req.user.id));
   }
 
   @Post('demo-checkout')

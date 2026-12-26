@@ -206,6 +206,7 @@ test('Upgrade credit, coupon, price mismatch and confirmed refund',async t=>{
 test('Overview previews recent eligible members and excludes hidden, pending and connected profiles',async t=>{
  const {member}=await fixture(t);
  const a=await member('Juniper','male'), b=await member('Rose'), c=await member('Lily');
+ assert.equal(await a.api('/billing/subscription'),null);
  const preview=async()=> (await a.api('/discovery/overview')).profiles;
  await c.update({is_discoverable:false});
  const cards=await preview();

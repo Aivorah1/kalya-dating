@@ -34,7 +34,7 @@ async function fixture(t, endpoint) {
       const res = await fetch(endpoint + path, { method, body: JSON.stringify(body),
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } });
       const data = await res.json();
-      assert.ok([status].flat().includes(res.status), path + ' returned ' + res.status + ' ' + (data.message || ''));
+      assert.ok([status].flat().includes(res.status), path + ' returned ' + res.status + ' ' + (data?.message || ''));
       return data;
     };
     await api('/onboarding/adult-gate', { dateOfBirth: '1996-01-01' }, 201, 'POST');
