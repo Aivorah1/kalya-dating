@@ -2,11 +2,13 @@
 
 import { Icon } from '@/components/Icon';
 import { IncomingCall } from '@/components/IncomingCall';
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useTheme } from '@/components/providers/ThemeProvider';
+
+export const MemberContext = createContext(false);
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home' },
@@ -48,30 +50,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('offline', update);
     };
   }, [protectedPage]);
-  const [identity, setIdentity] = useState<string | null>(null);
+  const [identity, setIdentity] = useState<string | null>();
   const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
-    if (!protectedPage) return;
+    // Keep one subscription across public pages and member navigation.
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) setIdentity(session.user.id);
-      else {
-        setIdentity(null);
-        window.location.replace('/login');
-      }
+      else if (event === 'SIGNED_OUT' || event === 'INITIAL_SESSION') setIdentity(null);
     });
     return () => data.subscription.unsubscribe();
-  }, [protectedPage]);
+  }, []);
+  useEffect(() => {
+    if (protectedPage && identity === null) window.location.replace('/login');
+  }, [identity, protectedPage]);
 
   async function logout() {
-    const { error } = await supabase.auth.signOut();
-    if (error) setLogoutError(true);
-    // The SIGNED_OUT event owns the redirect.
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      window.location.replace('/login');
+    } catch {
+      setLogoutError(true);
+    }
   }
 
   const home = normalizedPath === '/';
   const staff = ['/operations', '/moderation'].includes(normalizedPath);
-  const plans = normalizedPath === '/subscription';
-  const publicNav = isPublic || plans;
+  const member = !!identity && (protectedPage || home || normalizedPath === '/policies' || normalizedPath === '/subscription');
+  const publicNav = !protectedPage && !member;
   const active = normalizedPath.startsWith('/discover/')
     ? '/connect'
     : ['/notifications', '/safety'].includes(normalizedPath)
@@ -93,7 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <header className={'mast' + (thread ? ' desktop-nav' : '')}>
         <div>
-          <Link className="brand" href="/">
+          <Link className="brand" href={member ? (normalizedPath === '/onboarding' ? '/onboarding' : '/connect') : '/'}>
             <svg
               width="44"
               height="34"
@@ -107,11 +113,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </svg>
             KALYA
           </Link>
-          {plans && (
-            <nav className="desktop-nav plan-members" aria-label="Member navigation">
-              {links(false)}
-            </nav>
-          )}
           <nav className="desktop-nav primary-links" aria-label="Main">
             {staff ? (
               <span className="eyebrow">Staff workspace</span>
@@ -129,11 +130,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button onClick={toggleTheme} aria-label="Toggle theme">
               <Icon name={theme === 'light' ? 'moon' : 'sun'} />
             </button>
-            {plans && (
-              <Link className="plan-members" aria-label="Notifications" href="/notifications">
-                <Icon name="bell" />
-              </Link>
-            )}
             {staff ? (
               <Link href={normalizedPath === '/operations' ? '/moderation' : '/profile'}>Back</Link>
             ) : publicNav ? (
@@ -158,23 +154,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Icon name="bell" />
               </Link>
             )}
-            {identity && protectedPage && (
+            {member && (
               <button aria-label={logoutError ? 'Retry logout' : 'Log out'} onClick={logout}>{logoutError ? 'Retry logout' : 'Log out'}</button>
             )}
           </div>
         </div>
       </header>
-      {protectedPage && identity && !thread && <IncomingCall key={identity} owner={identity} />}
-      <main key={identity}>
+      {member && identity && !thread && <IncomingCall key={identity} owner={identity} />}
+      <main key={protectedPage || normalizedPath === '/subscription' ? identity : undefined}>
         {protectedPage && !identity ? (
           <p className="checking" role="status">
             Checking session…
           </p>
         ) : (
-          children
+          <MemberContext.Provider value={member}>{children}</MemberContext.Provider>
         )}
       </main>
-      {!isPublic && !thread && (
+      {member && !thread && (
         <nav className="mobile-nav" aria-label="Primary">
           {links(true)}
         </nav>

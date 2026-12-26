@@ -1,8 +1,13 @@
+'use client';
+
+import { useContext } from 'react';
+import { MemberContext } from '@/components/layout/AppShell';
 import Link from 'next/link';
 import { HeartScene } from '@/components/HeartScene';
 import { Icon } from '@/components/Icon';
 
 export default function HomePage() {
+  const member = useContext(MemberContext);
   return (
     <div className="landing">
       <section className="hero">
@@ -24,8 +29,8 @@ export default function HomePage() {
         </div>
         <HeartScene />
         <div className="actions">
-          <Link className="ruby" href="/signup">
-            Create account <span aria-hidden>→</span>
+          <Link className="ruby" href={member ? '/connect' : '/signup'}>
+            {member ? 'Connect' : 'Create account'} <span aria-hidden>→</span>
           </Link>
           <a className="outline" href="#how">
             How it works
@@ -54,7 +59,7 @@ export default function HomePage() {
           Discovery shows member profiles. AI is optional and labeled. A suggested reply is sent only when you
           choose to send it.
         </p>
-        <Link href="/signup">Get started</Link> · <Link href="/policies">Safety details</Link> ·{' '}
+        <Link href={member ? '/connect' : '/signup'}>{member ? 'Connect' : 'Get started'}</Link> · <Link href="/policies">Safety details</Link> ·{' '}
         <Link href="/subscription">Compare plans</Link> · <Link href="/policies">Terms and privacy</Link>
       </footer>
     </div>

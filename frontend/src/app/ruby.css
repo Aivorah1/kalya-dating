@@ -1112,11 +1112,6 @@ input[type='checkbox'] {
   }
 }
 
-/* The plan screen already knows whether the visitor has a session. */
-[data-page='/subscription']:not(:has([data-plan-view='member'])) :is(.plan-members, .mobile-nav),
-[data-page='/subscription']:has([data-plan-view='member']) :is(.primary-links, .tools .outline) {
-  display: none;
-}
 [data-page='/moderation'] .staff button {
   margin-top: 16px;
 }

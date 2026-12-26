@@ -44,12 +44,6 @@ export async function api<T>(
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ error: res.statusText }));
-    if (res.status === 401 && options.headers && 'Authorization' in options.headers) {
-      const { data } = await supabase.auth.getSession();
-      if (options.headers.Authorization === 'Bearer ' + data.session?.access_token) {
-        await supabase.auth.signOut({ scope: 'local' });
-      }
-    }
     throw Object.assign(new Error(error.message || error.error || `API error: ${res.status}`), { status: res.status,code:error.code });
   }
 
@@ -62,13 +56,33 @@ export async function apiAuthed<T>(
   token: string,
   options: RequestInit = {},
 ): Promise<T> {
-  return api<T>(path, {
+  const send = (accessToken: string) => api<T>(path, {
     ...options,
-    headers: {
-      ...options.headers,
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { ...options.headers, Authorization: 'Bearer ' + accessToken },
   });
+  try {
+    return await send(token);
+  } catch (error) {
+    // A rejected request is not a logout. Only retry reads, once, after
+    // Supabase has rotated the token for this same sign-in.
+    if ((error as { status?: number })?.status !== 401 || (options.method || 'GET').toUpperCase() !== 'GET') throw error;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session || session.access_token === token) throw error;
+    const original = sessionId(token);
+    if (!original || original !== sessionId(session.access_token)) throw error;
+    return send(session.access_token);
+  }
+}
+
+// Only compare session IDs for retries. Authentication is enforced by the API.
+function sessionId(token: string): string | undefined {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const id = JSON.parse(atob(payload)).session_id;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // Auth helpers using Supabase directly

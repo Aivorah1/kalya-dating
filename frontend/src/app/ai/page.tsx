@@ -154,7 +154,7 @@ export default function AiPage() {
         }}
       >
         <button
-          aria-label="Back to home" onClick={() => router.push('/')}
+          aria-label="Back to Connect" onClick={() => router.push('/connect')}
           style={{
             background: 'none',
             border: '1px solid var(--border)',
