@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID,createHmac } = require('node:crypto');
 const fixture = require('./local-fixture.cjs');
 
-test('Safety, billing, AI boundaries, media quarantine and connected calls', async t => {
+test('Safety, billing, AI boundaries, private media and connected calls', async t => {
   process.env.AI_APPROVED_PROVIDER='groq';
   process.env.AI_PROVIDER='groq';
   process.env.GROQ_API_KEY='fixture';
@@ -140,12 +140,8 @@ test('Safety, billing, AI boundaries, media quarantine and connected calls', asy
   assert.equal((await upload('MZ invalid')).status,400);
   const png=await require('sharp')({create:{width:16,height:16,channels:3,background:'blue'}}).png().toBuffer();
   const file=await (await upload(png)).json();
-  assert.equal(file.status,'pending');
-  await b.api('/media/'+file.id,undefined,403);
-  await require('../workers/scan.cjs')(admin,'https://scanner.example.invalid','test',async (_,request)=>{
-    assert.equal(request.headers['X-Asset-ID'],file.id);
-    return {ok:true,json:async()=>({status:'clean',sanitized:true,mime:'image/jpeg',id:file.id,base64:request.body.toString('base64')})};
-  });
+  assert.equal(file.status,'sent');
+  assert.equal((await b.api('/media/'+file.message_id)).mime,'image/jpeg');
   await a.api('/calls/relay', undefined, 400);
   const attachment=(await b.api(thread)).at(-1);
   assert.equal((await b.api('/media/'+attachment.id)).mime,'image/jpeg');

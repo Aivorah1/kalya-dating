@@ -18,13 +18,15 @@ From the repository root, run the following offline command with Node 22.
 node database/build-install.cjs
 ```
 
-Open database/out/install.sql and run the complete file once in the intended project's SQL Editor as owner. This generated file contains no credentials. The transaction refuses existing public tables, KALYA schemas or Auth users. It includes migrations 001–019, reference plans and verification. Expect the database checks to pass. If an error occurs, stop and review it before retrying. Never reset an existing project to get past this check.
+Open database/out/install.sql and run the complete file once in the intended project's SQL Editor as owner. This generated file contains no credentials. The transaction refuses existing public tables, KALYA schemas or Auth users. It includes migrations 001–029, reference plans and verification. Expect the database checks to pass. If an error occurs, stop and review it before retrying. Never reset an existing project to get past this check.
 
 For an existing project take a recoverable backup, check the installed version and review schema differences first. For a confirmed version 018 database apply only database/migrations/019_hosted_access.sql, then database/seed/001_plans.sql if reference rows are missing, followed by database/verify.sql. The seed preserves existing plan rows. Confirm any existing prices independently. The generated installer uses the SQL Editor and does not register Supabase CLI migration history. Record the applied revision and bundle SHA256 in the release log.
 
+For an existing database at 024, apply database/migrations/025_chat_delivery.sql and then database/migrations/026_private_chat_storage.sql. At 025 continue with 026. Apply 027_chat_controls.sql after 026 for inbox previews, message controls and per-conversation presence. Then apply 028_request_profiles.sql for pending request profiles and approved portraits. Apply 029_request_privacy.sql before starting the updated API to enable field visibility choices for both sides of pending requests. Enable Supabase Storage first and verify the private kalya-chat bucket exists before switching the API and web client together. New chat attachments are validated and delivered immediately. Existing pending attachments remain private until the legacy scanner processes them. Profile photo review is unchanged.
+
 Run database/verify.sql again at any time. It checks Auth triggers, RLS, role grants, private schema access, message publication, plan limits, absence of active local DOB approvals and restricted maintenance functions. See [Data API permissions](https://supabase.com/docs/guides/database/hardening-data-api).
 
-KALYA currently stores quarantined media, normalized photos and upload staging data in PostgreSQL. No public Storage bucket is required. Plan for database size, backup growth and private media retention before enabling real traffic. Uploads require the scanner for release.
+New chat attachments use the private kalya-chat bucket. Existing database files remain readable. See [Chat storage](CHAT_STORAGE.md) for runtime requirements and tests. No public Storage bucket is required. Plan for database size, backup growth and private media retention before enabling real traffic. Profile photos still require the scanner for release.
 
 ## 3. Configure Auth
 

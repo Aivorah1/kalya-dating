@@ -8,10 +8,10 @@ export class MediaController {
 
   @Post('upload-init')
   init(@Request() req:any,@Body() b:any) {
-    return this.media.init(req.user.id,b.conversation_id,b.mime,b.size);
+    return this.media.init(req.user.id,b.conversation_id,b.mime,b.size,b.direct===true);
   }
   @Put('stage/:id')
-  @UseInterceptors(FileInterceptor('file',{ limits:{files:1,fileSize:25*1048576} }))
+  @UseInterceptors(FileInterceptor('file',{ limits:{files:1,fileSize:25*1048576+1} }))
   stage(@Request() req:any,@Param('id') id:string,@Query('signature') signature:string,
         @UploadedFile() file:{buffer:Buffer;mimetype:string}) {
     return this.media.stage(req.user.id,id,signature,file);
@@ -21,7 +21,7 @@ export class MediaController {
     return this.media.commit(req.user.id,b.asset_id,b.checksum);
   }
   @Post(':chatId')
-  @UseInterceptors(FileInterceptor('file',{ limits:{files:1,fileSize:25*1048576} }))
+  @UseInterceptors(FileInterceptor('file',{ limits:{files:1,fileSize:25*1048576+1} }))
   hold(@Request() req:any,@Param('chatId') chatId:string,@UploadedFile() file:{buffer:Buffer;mimetype:string}) {
     return this.media.hold(req.user.id,chatId,file);
   }

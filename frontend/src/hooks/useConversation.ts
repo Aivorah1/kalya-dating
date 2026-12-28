@@ -13,6 +13,8 @@ export interface Message {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
+  edited_at?: string|null;
+  attachment_kind?: string|null;
 }
 
 interface Quota {
@@ -35,6 +37,11 @@ function merge(previous: Message[], incoming: Message[]) {
 
 export function useConversation(chatId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const hidden=useRef(new Set<string>());
+  const hide=useCallback((id:string)=>{
+    hidden.current.add(id);
+    setMessages(prev=>prev.filter(m=>m.id!==id));
+  },[]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [session, setSession] = useState<Session | null>(null);
@@ -48,7 +55,7 @@ export function useConversation(chatId: string) {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_, value) => {
       setSession(value);
-      if (!value) { setMessages([]); pending.current = null; }
+      if (!value) { hidden.current.clear(); setMessages([]); pending.current = null; }
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -72,7 +79,7 @@ export function useConversation(chatId: string) {
     if (!token) return;
     try {
       const page = await apiAuthed<Message[]>(path + '?limit=' + pageSize + (before ? '&before=' + before : ''), token);
-      setMessages(prev => merge(prev, page));
+      setMessages(prev => merge(prev, page.filter(m=>!hidden.current.has(m.id))));
       if (before || !messagesLoaded.current) setMore(page.length === pageSize);
       messagesLoaded.current = true;
     } catch (err) { fail(err); }
@@ -90,8 +97,10 @@ export function useConversation(chatId: string) {
         event => {
           lastChange = Date.now();
           const item = event.new as Message;
-          if (item?.chat_id === chatId) setMessages(prev => merge(prev, [item]));
+          if (item?.chat_id === chatId && !hidden.current.has(item.id)) setMessages(prev => merge(prev, [item]));
         })
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'hidden_messages',filter:'chat_id=eq.'+chatId},
+        event=>hide((event.new as {message_id:string}).message_id))
       .subscribe(status => { if (status === 'SUBSCRIBED') refresh(); });
     // Revalidate access even when a block stops all realtime events.
     const sync = () => { if (!document.hidden) { refresh(); refreshQuota(); } };
@@ -115,31 +124,41 @@ export function useConversation(chatId: string) {
       document.removeEventListener('visibilitychange', sync);
       supabase.removeChannel(channel);
     };
-  }, [token, chatId, refresh, refreshQuota, unavailable]);
+  }, [token, chatId, refresh, refreshQuota, unavailable, hide]);
 
   const acknowledging = useRef(new Set<string>());
   useEffect(() => {
     if (!session || unavailable) return;
     let active = true;
-    const acknowledge = async () => {
-      const action = document.hidden ? 'delivered' : 'read';
-      for (const m of messages) {
-        if (!active) break;
-        if (m.sender_id === session.user.id || m.is_deleted || m.status === 'read' || m.status === action ||
-            acknowledging.current.has(m.id)) continue;
-        acknowledging.current.add(m.id);
-        try {
-          const updated = await apiAuthed<Message>('/chat/messages/' + m.id + '/' + action + '?chatId=' + chatId,
-            session.access_token, { method: 'PUT' });
-          setMessages(prev => merge(prev, [updated]));
-        } catch (err) { fail(err); break; }
-        finally { acknowledging.current.delete(m.id); }
+    const visible=new Set<string>();
+    const incoming=messages.filter(m=>m.sender_id!==session.user.id&&!m.is_deleted&&m.status!=='read');
+    async function acknowledge(m:Message){
+      if(!active || acknowledging.current.has(m.id)) return;
+      const action=!document.hidden&&visible.has(m.id)?'read':'delivered';
+      if(m.status===action)return;
+      acknowledging.current.add(m.id);
+      try {
+        const updated=await apiAuthed<Message>('/chat/messages/'+m.id+'/'+action+'?chatId='+chatId,
+          token!,{method:'PUT'});
+        if(!hidden.current.has(m.id))setMessages(prev=>merge(prev,[updated]));
+      } catch { /* A concurrent deletion or lost request is reconciled by refresh. */ }
+      finally {acknowledging.current.delete(m.id);}
+    }
+    const observer=new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        const id=(entry.target as HTMLElement).dataset.messageId!;
+        if(entry.isIntersecting)visible.add(id);else visible.delete(id);
       }
-    };
-    acknowledge();
-    document.addEventListener('visibilitychange', acknowledge);
-    return () => { active = false; document.removeEventListener('visibilitychange', acknowledge); };
-  }, [messages, session, chatId, fail, unavailable]);
+      for(const message of incoming)void acknowledge(message);
+    });
+    const ids=new Set(incoming.map(m=>m.id));
+    document.querySelectorAll<HTMLElement>('[data-message-id]').forEach(node=>{
+      if(ids.has(node.dataset.messageId!))observer.observe(node);
+    });
+    const sync=()=>{for(const message of incoming)void acknowledge(message);};
+    document.addEventListener('visibilitychange',sync);
+    return ()=>{active=false;observer.disconnect();document.removeEventListener('visibilitychange',sync);};
+  }, [messages, session, chatId, token, unavailable]);
 
   async function sendMessage(content: string) {
     if (!token || unavailable) return null;
@@ -156,13 +175,15 @@ export function useConversation(chatId: string) {
     finally { refreshQuota(); }
   }
 
-  async function deleteMessage(id: string) {
-    if (!token || unavailable) return;
-    try {
-      const item = await apiAuthed<Message>('/chat/messages/' + id + '?chatId=' + chatId, token, { method: 'DELETE' });
-      setMessages(prev => merge(prev, [item]));
-    } catch (err) { fail(err); }
+  async function changeMessage(id:string,action:'edit'|'hide'|'delete',content?:string){
+    if(!token || unavailable) throw new Error('Conversation unavailable');
+    const suffix=action==='delete'?'':'/'+action;
+    const result=await apiAuthed<Message>('/chat/messages/'+id+suffix+'?chatId='+chatId,token,{
+      method:action==='delete'?'DELETE':'PUT',body:action==='edit'?JSON.stringify({content}):undefined
+    });
+    if(action==='hide') hide(id);
+    else if(!hidden.current.has(id)) setMessages(prev=>merge(prev,[result]));
   }
 
-  return { messages, loading, error, session, quota, sendMessage, deleteMessage, refresh, refreshQuota, more, unavailable };
+  return { messages, loading, error, session, quota, sendMessage, changeMessage, refresh, refreshQuota, more, unavailable };
 }

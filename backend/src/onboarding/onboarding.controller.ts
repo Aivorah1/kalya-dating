@@ -26,8 +26,8 @@ export class OnboardingController {
   }
 
   @Put('finish')
-  finish(@Request() req: any, @Body() body: { privacy: boolean; community: boolean; visible: boolean }) {
-    return this.onboardingService.finish(req.user.id, body.privacy, body.community, body.visible);
+  finish(@Request() req: any, @Body() body: { privacy: boolean; community: boolean; visible: boolean; requestFields?: string[] }) {
+    return this.onboardingService.finish(req.user.id, body.privacy, body.community, body.visible, body.requestFields);
   }
 
   @Post('photo')

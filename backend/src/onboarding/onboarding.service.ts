@@ -38,7 +38,7 @@ export class OnboardingService {
 
   async state(id: string) {
     const [profile, prefs, photo] = await Promise.all([
-      this.db.from('profiles').select('date_of_birth,display_name,gender,bio,interests,language,broad_region,relationship_intent,avatar_url,show_age,is_discoverable,plan,verification_provider,is_email_verified,is_age_verified,profile_saved_at,avatar_decided_at,privacy_accepted_at,community_accepted_at')
+      this.db.from('profiles').select('date_of_birth,display_name,gender,bio,interests,language,broad_region,relationship_intent,avatar_url,show_age,is_discoverable,request_fields,plan,verification_provider,is_email_verified,is_age_verified,profile_saved_at,avatar_decided_at,privacy_accepted_at,community_accepted_at')
         .eq('id', id).single(),
       this.db.from('discovery_preferences').select('*').eq('user_id', id).single(),
       this.db.from('pending_profile_photos').select('submitted_at').eq('user_id', id).maybeSingle(),
@@ -156,12 +156,20 @@ export class OnboardingService {
     return { saved: true };
   }
 
-  async finish(id: string, privacy: boolean, community: boolean, visible: boolean) {
+  async finish(id: string, privacy: boolean, community: boolean, visible: boolean, requestFields?: string[]) {
     await this.requireSteps(id, 'privacy');
     if (privacy !== true || community !== true || typeof visible !== 'boolean') {
       throw new BadRequestException('Review the privacy notice and community guidelines.');
     }
+    const allowed = new Set(['photo','age','region','bio','intent','languages','interests']);
+    if (requestFields !== undefined && (!Array.isArray(requestFields) || requestFields.length > allowed.size ||
+        requestFields.some(field => !allowed.has(field)) || new Set(requestFields).size !== requestFields.length)) {
+      throw new BadRequestException('Choose valid connection request privacy options.');
+    }
     const now = new Date().toISOString();
-    return this.save(id, { privacy_accepted_at: now, community_accepted_at: now, is_discoverable: visible });
+    return this.save(id, {
+      privacy_accepted_at: now, community_accepted_at: now, is_discoverable: visible,
+      ...(requestFields === undefined ? {} : {request_fields: requestFields}),
+    });
   }
 }

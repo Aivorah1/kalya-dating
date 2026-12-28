@@ -1,9 +1,10 @@
 'use client';
+import Image from 'next/image';
 import {useEffect,useRef,useState} from 'react';
 
-import { apiAuthed } from '@/lib/supabase';
+import { chatFile } from '@/lib/chatFile';
 
-export function VoicePlayback({messageId,token}:{messageId:string;token:string}) {
+export function MediaPlayback({messageId,token,label}:{messageId:string;token:string;label:string}) {
   const [url,setUrl]=useState('');
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState(false);
@@ -17,19 +18,22 @@ export function VoicePlayback({messageId,token}:{messageId:string;token:string})
     setLoading(true);
     setError(false);
     try{
-      const file=await apiAuthed<{mime:string;payload:string}>('/media/'+messageId,token,{signal:pending.signal});
+      const file=await chatFile(messageId,token,pending.signal);
       if(pending.signal.aborted)return;
-      if(!['audio/webm','audio/ogg','audio/mp4'].includes(file.mime))throw Error();
-      const bytes=Uint8Array.from(atob(file.payload),c=>c.charCodeAt(0));
-      setUrl(URL.createObjectURL(new Blob([bytes],{type:file.mime})));
+      const allowed = label==='Shared photo'?['image/jpeg']:label==='Shared video'?['video/mp4','video/webm']:['audio/webm','audio/ogg','audio/mp4'];
+      if(!allowed.includes(file.mime))throw Error();
+      setUrl(URL.createObjectURL(file.blob));
     }catch{if(!pending.signal.aborted)setError(true);}
     finally{if(!pending.signal.aborted)setLoading(false);}
   }
+  const style = {display:'block',width:'min(320px,60vw)',maxWidth:'100%',maxHeight:'45vh',borderRadius:12};
+  if(url && label==='Shared photo') return <Image unoptimized width={320} height={240} style={{...style,height:'auto',objectFit:'contain'}} src={url} alt="Shared photo"/>;
+  if(url && label==='Shared video') return <video style={style} src={url} playsInline controls/>;
   return url?<audio aria-label="Voice note" autoPlay controls src={url}
     style={{display:'block',width:'min(240px,55vw)',maxWidth:'100%'}}
     onError={()=>{setUrl('');setError(true);}}/>:
     <button style={{color:'inherit'}} disabled={loading} onClick={load}>
-      {loading?'Loading…':error?'Playback unavailable. Retry':'Play voice note'}
+      {loading?'Loading…':error?'Playback unavailable. Retry':label==='Shared photo'?'View photo':label==='Shared video'?'View video':'Play voice note'}
     </button>;
 }
 

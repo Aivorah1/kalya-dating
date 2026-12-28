@@ -58,9 +58,9 @@ export function Cards({token,answer,choose}:{token:string;answer:Answer;choose:(
   if(!cards?.length)return null;
   return <div ref={box} style={{display:'grid',gap:6}}>
     {cards.map(c=><Link key={c.id} data-person={c.id} style={{padding:12,border:'1px solid var(--border)',borderRadius:14,overflowWrap:'anywhere'}}
-      href={kind==='profiles'?'/discover/'+c.id:kind==='incoming'?'/chats':'/chats/'+c.id}>
+      href={kind==='profiles'?'/discover/'+c.id:kind==='incoming'?'/connect?tab=incoming':'/chats/'+c.id}>
       <b>{c.name}</b> {c.region} {kind==='incoming'?'· Request':kind==='coach'?'· Choose messages':''} →</Link>)}
-    <Link href={kind==='profiles'?'/connect':'/chats'}>View all</Link>
+    <Link href={kind==='profiles'?'/connect':kind==='incoming'?'/connect?tab=incoming':'/chats'}>View all</Link>
   </div>;
 }
 const fields={length:['short','normal'],tone:['friendly','casual','formal'],language:['English','Telugu','Hindi','Romanized Telugu','Romanized Hindi'],emoji:['none','occasional']};

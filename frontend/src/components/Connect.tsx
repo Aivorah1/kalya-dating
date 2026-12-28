@@ -65,7 +65,7 @@ export default function Connect({ id }: { id?: string }) {
           body: JSON.stringify({ recipientId: card.id, introMessage: intro }) });
         dialog.current?.close();
         sessionStorage.setItem('kalya-request-sent',session.user.id + ':' + card.id);
-        router.push('/chats');
+        router.push('/connect?tab=outgoing');
       } else {
         await apiAuthed('/discovery/profiles/' + card.id + '/skip', token, { method: 'PUT' });
         if (id) router.replace('/connect');
@@ -78,10 +78,8 @@ export default function Connect({ id }: { id?: string }) {
   }
 
   if (loading) return <section className="state pearl" role="status"><Jewel art="hearts"/><span className="eyebrow">Connect</span><h1>Finding matches…</h1><p>Looking for people who fit your preferences.</p><div className="dots" aria-hidden>●　●　●</div><Link href="/profile">Discovery preferences</Link></section>;
-  return <div className={css.page}>
-    {id ? <Link href="/connect">← Back to Connect</Link> : <div className={css.discoveryTitle}>
-      <h1>Connect</h1><Link href="/profile">Discovery preferences</Link>
-    </div>}
+  return <div className={id ? css.page : css.discovery}>
+    {id && <Link href="/connect">← Back to Connect</Link>}
     {error && <p role="alert">{error} {/limit|slot/i.test(error)&&<Link href="/subscription">View plans</Link>} <button onClick={() => setRevision(v => v + 1)}>Retry</button></p>}
     {card ? <article className={css.profile}>
       {card.avatar_url ? <Portrait src={card.avatar_url} alt="" /> : <div className="portrait-art"><Jewel art="hearts"/></div>}

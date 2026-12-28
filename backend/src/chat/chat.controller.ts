@@ -94,6 +94,21 @@ export class ChatController {
     return this.chatService.sendMessage(chatId, req.user.id, body.content, body.clientId);
   }
 
+  @Put('conversations/:chatId/presence')
+  presence(@Request() req:any,@Param('chatId') cid:string,@Body() body:{visit:string;operation:string}) {
+    return this.chatService.presence(cid,req.user.id,body.visit,body.operation);
+  }
+
+  @Put('messages/:messageId/edit')
+  edit(@Request() req:any,@Param('messageId') mid:string,@Query('chatId') cid:string,@Body() body:{content:string}) {
+    return this.chatService.action(cid,req.user.id,mid,'edit',body.content);
+  }
+
+  @Put('messages/:messageId/hide')
+  hide(@Request() req:any,@Param('messageId') mid:string,@Query('chatId') cid:string) {
+    return this.chatService.action(cid,req.user.id,mid,'hide');
+  }
+
   @Put('messages/:messageId/delivered')
   delivered(@Request() req: any, @Param('messageId') id: string, @Query('chatId') cid: string) {
     return this.chatService.change(cid, req.user.id, id, 'delivered');

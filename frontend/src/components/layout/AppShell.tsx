@@ -163,8 +163,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      {member && identity && !thread && <IncomingCall key={identity} owner={identity} />}
-      <main key={protectedPage || normalizedPath === '/subscription' ? identity : undefined}>
+      {member && identity && !thread && <IncomingCall key={`call-${identity}`} owner={identity} />}
+      <main key={protectedPage || normalizedPath === '/subscription' ? `main-${identity ?? 'anon'}` : 'main-public'}>
         {(protectedPage && !identity) || (home && identity) ? (
           <p className="checking" role="status">
             Checking session…

@@ -30,7 +30,7 @@ const FEATURES = [
   { key: 'video_calls', label: 'Video calls', free: '—', elite: 'Shared quota', premium: '✓' },
   { key: 'ai_conversation_draft', label: 'AI reply drafts', free: '—', elite: '✓', premium: '✓' },
   { key: 'ai_personal', label: 'Personal AI assistant', free: '—', elite: '—', premium: '✓' },
-  { key: 'attachments', label: 'Attachments', free: '10 lifetime', elite: '20 daily', premium: 'Fair use' },
+  { key: 'attachments', label: 'Attachments', free: 'Included', elite: 'Included', premium: 'Included' },
 ];
 
 export default function SubscriptionPage() {

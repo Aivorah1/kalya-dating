@@ -4,7 +4,7 @@ const {randomUUID,createHash}=require('node:crypto');
 const fixture=require('./local-fixture.cjs');
 const sharp=require('sharp');
 
-test('Member API, upload quarantine, history withdrawal, reporting and independent review',async t=>{
+test('Member API, immediate chat delivery, history withdrawal, reporting and independent review',async t=>{
   process.env.DUAL_APPROVAL='true';
   const {admin,member,endpoint}=await fixture(t);
   const a=await member('Rohan','male'),b=await member('Meena'),staff=await member('Reviewer'),second=await member('Owner');
@@ -60,17 +60,14 @@ test('Member API, upload quarantine, history withdrawal, reporting and independe
   await post(a,'/media/commit',{...commit,checksum:'0'.repeat(64)},400);
   const asset=await post(a,'/media/commit',commit);
   assert.equal((await post(a,'/media/commit',commit)).id,asset.id);
-  assert.equal((await b.api(path)).messages.length,1);
-  await scan();
+  assert.equal(asset.status,'sent');
+  assert.equal((await b.api('/media/'+asset.message_id)).mime,'image/jpeg');
   assert.equal((await b.api(path)).messages.length,2);
-  for(let i=1;i<10;i++){
+  for(let i=1;i<11;i++){
     await upload(a,'/media/'+cid,'POST',201);
   }
-  await scan();
-  await upload(a,'/media/'+cid,'POST',400);
-  const held=await admin.from('media_attachments').select('id').eq('sender_id',a.id).eq('scan_status','clean').throwOnError();
-  assert.equal(held.data.length,10);
-  console.log('Staged upload, wrong owner, replay, checksum and scan gating passed');
+  assert.equal((await b.api(path)).messages.length,12);
+  console.log('Immediate delivery, wrong owner, replay, checksum and free sharing passed');
   await post(a,'/ai/privacy',{sharing:false,personal:true});
   await post(a,'/ai/respond',{scope:'conversation',consent:true,conversation_id:cid,selected_message_ids:[first.message_id]},400);
   await admin.rpc('personal_record',{actor:a.id,question:'Question',answer:'Answer'}).throwOnError();

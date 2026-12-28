@@ -19,6 +19,7 @@ type Setup = {
   profile: {
     interests: string[]; display_name: string; gender: string; bio: string; language: string; broad_region: string;
     relationship_intent: string; avatar_url: string; show_age: boolean; is_discoverable: boolean; plan: string;
+    request_fields: string[];
     community_accepted_at: string | null; privacy_accepted_at: string | null;
   };
   preferences: {
@@ -30,6 +31,37 @@ type Setup = {
   review: string | null;
   steps: { completed: boolean }[];
 };
+
+const requestOptions = {
+  photo: 'Profile picture', age: 'Age and verification', region: 'City or region',
+  bio: 'About me', intent: 'Relationship goal', languages: 'Languages', interests: 'Interests',
+};
+
+function RequestPrivacy({initial, showAge, dirty}: {initial: string[]; showAge: boolean; dirty: () => void}) {
+  const [selected, setSelected] = useState(initial);
+  function choose(fields: string[]) {
+    setSelected(fields);
+    dirty();
+  }
+  return <fieldset className={css.sharing}>
+    <legend>Pending request privacy</legend>
+    <p>Choose what people see while a request you send or receive is pending. Your display name and any introduction you send stay visible.</p>
+    <div className={css.presets}>
+      <button type="button" onClick={()=>choose([])} aria-pressed={!selected.length}>Name only</button>
+      <button type="button" onClick={()=>choose(Object.keys(requestOptions))}
+        aria-pressed={selected.length===Object.keys(requestOptions).length}>Show all</button>
+    </div>
+    <div className={css.grid}>
+      {Object.entries(requestOptions).map(([key,label])=><label key={key}>
+        <input type="checkbox" name="requestFields" value={key} checked={selected.includes(key)}
+          onChange={e=>choose(e.target.checked?[...selected,key]:selected.filter(value=>value!==key))}/>
+        {label}
+      </label>)}
+    </div>
+    {!showAge&&<p>Your age stays hidden because you turned it off in Edit profile.</p>}
+    <p>These choices apply to existing and new requests. Discovery and accepted chats have separate visibility rules.</p>
+  </fieldset>;
+}
 
 function options(items: Record<string, string>) {
   return Object.entries(items).map(([key, label]) => <option key={key} value={key}>{label}</option>);
@@ -124,7 +156,8 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
         preferredMin: form.get('low') ? Number(form.get('low')) : null,
         preferredMax: form.get('high') ? Number(form.get('high')) : null,
         ageExpansionEnabled: form.has('expand') }],
-      ['finish', { privacy: form.has('privacy'), community: form.has('community'), visible: form.has('visible') }],
+      ['finish', { privacy: form.has('privacy'), community: form.has('community'), visible: form.has('visible'),
+        requestFields: form.getAll('requestFields') }],
     ] as const;
     if (!state) return;
     setBusy(true);
@@ -213,7 +246,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
     <button onClick={() => open(3)}>Change picture</button>
     </div><div className="pearl settings"><h2>Preferences</h2>
     <button onClick={() => open(4)}>Discovery preferences · {prefs.min_age}–{prefs.max_age}</button>
-    <button onClick={() => open(5)}>Privacy · {p.is_discoverable ? 'Visible' : 'Hidden'}</button>
+    <button onClick={() => open(5)}>Privacy · Discovery and requests</button>
     <Link href="/notifications">Notifications and preferences</Link>
     <Link href="/subscription">Subscription and receipts</Link>
     <Link href="/forgot-password">Reset password</Link>
@@ -283,6 +316,7 @@ export default function ProfileSetup({ editing = false }: { editing?: boolean })
       <p>Respect boundaries. Ask for consent. No harassment, impersonation, scams or sharing private information.</p>
       <label><input type="checkbox" name="community" required defaultChecked={!!p.community_accepted_at} />I agree to the community guidelines.</label>
       <label><input type="checkbox" name="visible" defaultChecked={p.is_discoverable} />Show me in discovery</label>
+      <RequestPrivacy initial={p.request_fields ?? []} showAge={p.show_age} dirty={()=>setDirty(true)}/>
     </>}
     {error && <p role="alert">{error}</p>}
     <button className={css.save} disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : last ? 'Finish setup' : 'Continue'}</button>

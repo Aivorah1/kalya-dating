@@ -1,0 +1,15 @@
+.sheet {position:fixed;inset:0;margin:auto;width:min(390px,92vw);max-height:88dvh;border:none;border-radius:22px;padding:0;background:var(--panel);color:var(--text-primary);box-shadow:0 16px 64px #24081033}
+.sheet::backdrop {background:#1d0b1266}
+.sheet>div {display:grid;padding:20px;gap:8px}
+.sheet h3 {font:600 21px var(--font-display);margin:0}
+.sheet blockquote {border-left:3px solid var(--primary);padding:8px 12px;margin:6px 0 10px;overflow:auto;max-height:18vh;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--secondary-surface);border-radius:6px}
+.sheet button {font-weight:600;cursor:pointer;min-height:44px;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text-primary)}
+.sheet button:hover {border-color:var(--primary)}
+.sheet button.danger {color:var(--danger,#bf213b)}
+.sheet form {display:flex;align-items:flex-end;gap:8px}
+.sheet textarea {flex:1;min-width:0;background:var(--surface);color:inherit;font:inherit;padding:12px;border:1px solid var(--border);border-radius:14px}
+.sheet form button {width:44px;border-radius:50%;font-size:20px;color:white;background:var(--primary)}
+.sheet button:disabled {opacity:.5}
+.receipt {display:inline-flex;color:var(--text-secondary)}
+.receipt[data-seen=true] {color:#139ddd}
+@media(max-width:560px){.sheet{margin:auto auto 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom)}}

@@ -3,36 +3,39 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiAuthed, supabase } from '@/lib/supabase';
 
-export interface IncomingRequest {
+export interface RequestProfile {
   id: string;
-  intro_message: string | null;
-  status: string;
-  created_at: string;
-  sender: {
-    id: string;
-    display_name: string;
-    avatar_url: string | null;
-    broad_region: string | null;
-    is_age_verified: boolean;
-  };
+  display_name: string;
+  avatar_url: string | null;
+  broad_region: string | null;
+  is_age_verified: boolean;
+  available: boolean;
+  limited: boolean;
+  age: number | null;
+  bio: string | null;
+  relationship_intent: string | null;
+  languages: string[];
+  interests: string[];
 }
 
-export interface OutgoingRequest {
+interface ConnectionRequest {
   id: string;
   intro_message: string | null;
   status: string;
   created_at: string;
-  recipient: {
-    id: string;
-    display_name: string;
-    avatar_url: string | null;
-    broad_region: string | null;
-    is_age_verified: boolean;
-  };
+}
+
+export interface IncomingRequest extends ConnectionRequest {
+  sender: RequestProfile;
+}
+
+export interface OutgoingRequest extends ConnectionRequest {
+  recipient: RequestProfile;
 }
 
 export interface AcceptedChat {
   unread: number;
+  latest?: {text:string;mine:boolean;at:string;deleted:boolean}|null;
   id: string;
   created_at: string;
   updated_at: string;
@@ -56,7 +59,7 @@ export function useRequests() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+
     setError('');
     try {
       const data = await apiAuthed<{ incoming: IncomingRequest[]; outgoing: OutgoingRequest[]; chats: AcceptedChat[] }>(
@@ -72,12 +75,25 @@ export function useRequests() {
   }, [session]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const {data}=supabase.auth.onAuthStateChange((_,session)=>{
       setSession(session);
-      if (!session) setLoading(false);
+      if (!session) {setLoading(false);setChats([]);setOutgoing([]);setIncoming([]);}
     });
+    return ()=>data.subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (session) fetchAll(); }, [session, fetchAll]);
+  useEffect(() => {
+    if(!session) return;
+    void fetchAll();
+    const sync=()=>{ if(!document.hidden) void fetchAll(); };
+    const timer=setInterval(sync,10000);
+    let debounce:ReturnType<typeof setTimeout>;
+    const changed=()=>{clearTimeout(debounce); debounce=setTimeout(sync,200);};
+    const channel=supabase.channel('inbox-'+session.user.id)
+      .on('postgres_changes',{event:'*',schema:'public',table:'messages'},changed)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'hidden_messages'},changed).subscribe();
+    document.addEventListener('visibilitychange',sync);
+    return ()=>{clearTimeout(debounce);clearInterval(timer);document.removeEventListener('visibilitychange',sync);void supabase.removeChannel(channel);};
+  }, [session, fetchAll]);
 
   return { incoming, outgoing, chats, loading, error, session, refresh: fetchAll };
 }

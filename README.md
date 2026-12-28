@@ -113,7 +113,7 @@ Apply migrations through 019 in numeric order, followed by the plan seed. Set th
 | Account safety | Confirmed erasure hides the profile, revokes sessions and queues deletion in the private schema. A retention schedule and purge worker are still required. Only administrators assign moderators. Only the assigned moderator or administrator can inspect selected evidence. |
 | Billing | A captured INR payment for a recorded order grants 30 days. There is no automatic renewal. Duplicate captures are idempotent. Reconcile partial refunds separately. Verify checkout and webhook delivery in a Razorpay sandbox before deployment. |
 | AI | The draft endpoint accepts selected message IDs with explicit consent. Local tests simulate provider failures. Verify live provider credentials, retention and language quality before enabling AI. |
-| Media | Uploads are quarantined. Configure an isolated trusted scanner to validate and sanitize payloads and invoke `release_upload` with the scan decision. Never mark untrusted files clean. Without that worker attachments remain private. |
+| Media | Enable Storage and apply migrations 025 and 026 before updating the API and web app. See [Chat storage](docs/CHAT_STORAGE.md). New chat attachments are delivered after server validation on every plan. Photos are re-encoded. Videos, audio and PDFs receive size and signature checks only. Chat uploads do not receive malware scans. Profile photos retain the scanner workflow. |
 | Calls | Incoming calls appear while the conversation is open. Same-network WebRTC uses gathered candidates. External relay infrastructure and physical device coverage are pending. |
 | Mobile | See `mobile/README.md` for packaging prerequisites. No signed binary is included. |
 

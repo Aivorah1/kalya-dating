@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { HeartScene } from '@/components/HeartScene';
 import { Jewel } from '@/components/Pearl';
+import { RequestProfile } from '@/components/RequestProfile';
 import { Portrait } from '@/components/Portrait';
 import { Icon } from '@/components/Icon';
 import type { IncomingRequest, OutgoingRequest, AcceptedChat } from '@/hooks/useRequests';
@@ -126,7 +127,7 @@ export default function OverviewPage(){
     <nav className={css.metrics} aria-label="Your activity">
       {([
         ['#people','person','New profiles',person?.is_discoverable===false?'Hidden':profileCount],
-        ['#requests','request','Requests',inbox?.incoming.length],
+        ['/connect?tab=incoming','request','Requests',inbox?.incoming.length],
         ['#chats','chat','Unread messages',unread],
         ['#membership','crown','Current plan',plan&&title(plan)],
       ] as const).map(([href,art,label,value])=><a key={href} href={href}>
@@ -174,7 +175,7 @@ export default function OverviewPage(){
       </section>
 
       <section className={css.panel} id="requests">
-        <div className={css.heading}><h2>Connection requests</h2><Link href="/chats">View all →</Link></div>
+        <div className={css.heading}><h2>Connection requests</h2><Link href={sent?'/connect?tab=outgoing':'/connect?tab=incoming'}>View all →</Link></div>
         <div className={css.switch}>
           <button onClick={()=>setSent(false)} aria-pressed={!sent}>Received · {inbox?.incoming.length??'—'}</button>
           <button onClick={()=>setSent(true)} aria-pressed={sent}>Sent · {inbox?.outgoing.length??'—'}</button>
@@ -185,8 +186,8 @@ export default function OverviewPage(){
           requests.slice(0,4).map(r=>{
             const other='sender' in r?r.sender:r.recipient;
             return <div className={css.row} key={r.id}>
-              <Avatar name={other.display_name} src={other.avatar_url}/>
-              <div><strong>{other.display_name}</strong><p>{[other.broad_region,date(r.created_at)].filter(Boolean).join(' · ')}</p>
+              <div><RequestProfile person={other} date={date(r.created_at)} busy={!!busy||loading}
+                accept={'sender' in r?()=>respond(r,'accept'):undefined}/>
                 {r.intro_message&&<p className={css.intro}>{r.intro_message}</p>}</div>
               {'sender' in r?<div className={css.respond}>
                 <button disabled={!!busy||loading} onClick={()=>respond(r,'accept')}>Accept</button>
@@ -202,7 +203,7 @@ export default function OverviewPage(){
           <div className={css.empty}><Jewel art="chat"/><p>Chats appear here after a request is accepted.</p><Link href="/connect">Find people →</Link></div>:
           chats.slice(0,5).map(c=><Link className={css.row} key={c.id} href={'/chats/'+c.id}>
             <Avatar name={c.other.display_name} src={c.other.avatar_url}/>
-            <div><strong>{c.other.display_name}</strong><p>{c.unread?c.unread+' unread':'Open conversation'}</p></div>
+            <div style={{minWidth:0}}><strong>{c.other.display_name}</strong><p style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{c.latest?((c.latest.mine&&!c.latest.deleted?'You: ':'')+c.latest.text):'Open conversation'}</p></div>
             <span aria-hidden>{c.unread||'→'}</span>
           </Link>)}
       </section>

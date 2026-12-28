@@ -8,9 +8,12 @@ import { Portrait } from '@/components/Portrait';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { supabase, apiAuthed } from '@/lib/supabase';
+import { MessageActions, Receipt } from '@/components/MessageActions';
+import { useChatPresence } from '@/hooks/useChatPresence';
 import { useConversation } from '@/hooks/useConversation';
 import { AttachmentPicker } from '@/components/AttachmentPicker';
-import { VoicePlayback } from '@/components/VoiceNote';
+import { chatFile } from '@/lib/chatFile';
+import { MediaPlayback } from '@/components/VoiceNote';
 import { CallScreen } from '@/components/calls/CallScreen';
 
 export default function ConversationPage() {
@@ -23,7 +26,7 @@ function Conversation() {
   const params = useParams();
   const chatId = params.id as string;
 
-  const { messages, loading, error, session, quota, sendMessage, deleteMessage, refresh, more, unavailable } =
+  const { messages, loading, error, session, quota, sendMessage, changeMessage, refresh, more, unavailable } =
     useConversation(chatId);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -98,11 +101,12 @@ function Conversation() {
     }catch{alert('Unable to block. Please try again.');}
   }
 
-  const handleDelete = async (messageId: string) => {
-    if (confirm('Delete this message?')) {
-      await deleteMessage(messageId);
-    }
-  };
+  const peer=useChatPresence(chatId,unavailable?undefined:session?.access_token);
+  const [actionId,setActionId]=useState('');
+  const selectedMessage=messages.find(m=>m.id===actionId);
+  const press=useRef<ReturnType<typeof setTimeout>>();
+  function cancelPress(){clearTimeout(press.current);}
+  useEffect(()=>()=>clearTimeout(press.current),[]);
 
   const [incoming,setIncoming] = useState<string>();
   const [selection,setSelection] = useState<string[]>([]);
@@ -121,17 +125,18 @@ function Conversation() {
     return ()=>{active=false;clearInterval(timer);};
   },[session,callType,unavailable,chatId]);
 
-  const handleAttachmentUpload = () => alert('Held privately until a scanner approves it. No attachment was sent yet.');
+  const handleAttachmentUpload = () => void refresh();
 
   async function download(mid:string) {
     if (!session) return;
     try {
-      const file=await apiAuthed<{payload:string;mime:string}>('/media/'+mid,session.access_token);
+      const file=await chatFile(mid,session.access_token);
       const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.payload),x=>x.charCodeAt(0))],{type:file.mime}));
+      a.href=URL.createObjectURL(file.blob);
       a.download='attachment.'+file.mime.split('/')[1];
+      document.body.appendChild(a);
       a.click();
-      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 30000);
     } catch { alert('Attachment unavailable.'); }
   }
 
@@ -245,6 +250,9 @@ function Conversation() {
         </div>
         <div className="partner" style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, fontSize: '16px' }}>{other?.display_name || 'Chat'}</div>
+          {peer&&<div style={{fontSize:12,color:peer.online?'#16834a':'var(--text-secondary)',fontWeight:peer.online?650:400}}>
+            {peer.online?<><span aria-hidden>● </span>Online</>:<time dateTime={peer.lastSeen}>Last seen {new Date(peer.lastSeen).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time>}
+          </div>}
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
             {quota?.limit === null ? 'Unlimited messages' : quota ? `${quota.used}/${quota.limit} messages today` : ''}
           </div>
@@ -305,6 +313,8 @@ function Conversation() {
         </div>
       )}
 
+      {selectedMessage&&<MessageActions key={selectedMessage.id} message={selectedMessage}
+        mine={selectedMessage.sender_id===currentUser?.id} close={()=>setActionId('')} change={changeMessage}/>}
       {/* Messages */}
       <div
         style={{
@@ -336,13 +346,13 @@ function Conversation() {
                     fontStyle: 'italic',
                   }}
                 >
-                  Message deleted
+                  Message deleted <button aria-label="Message options" onClick={()=>setActionId(m.id)}>⋯</button>
                 </div>
               );
             }
             return (
               <div
-                key={m.id}
+                key={m.id} data-message-id={m.id}
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
@@ -352,7 +362,13 @@ function Conversation() {
                 }}
               >
                 <div
+                  onContextMenu={e=>{e.preventDefault();cancelPress();setActionId(m.id);}}
+                  onPointerDown={e=>{if(e.pointerType!=='mouse'&&!(e.target as Element).closest('button,video,audio')){
+                    cancelPress();press.current=setTimeout(()=>setActionId(m.id),480);
+                  }}}
+                  onPointerUp={cancelPress} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
                   style={{
+                    whiteSpace:'pre-wrap',
                     background: isMine ? 'var(--cta)' : 'var(--surface)',
                     color: isMine ? 'var(--ink)' : 'var(--text-primary)',
                     padding: '12px 16px',
@@ -365,14 +381,14 @@ function Conversation() {
                   }}
                 >
                   {m.content}
-                  {m.content==='Voice note' && session &&
-                    <VoicePlayback key={m.id} messageId={m.id} token={session.access_token}/>}
-                  {['Shared photo','Shared video','Shared pdf','Voice note'].includes(m.content) &&
+                  {m.attachment_kind && m.attachment_kind!=='pdf' && session &&
+                    <MediaPlayback label={m.content} key={m.id} messageId={m.id} token={session.access_token}/>}
+                  {m.attachment_kind &&
                     <button style={{color:'inherit'}} onClick={()=>download(m.id)}> Download</button>}
                 </div>
                 <div
                   style={{
-                    fontSize: '11px',
+                    fontSize: '11px',flexWrap:'wrap',
                     color: 'var(--text-secondary)',
                     marginTop: '4px',
                     display: 'flex',
@@ -390,22 +406,10 @@ function Conversation() {
                     disabled={selection.length>=6 && !selection.includes(m.id)}
                     onChange={e=>setSelection(e.target.checked?[...selection,m.id]:selection.filter(id=>id!==m.id))} /> AI</label>}
                   {!isMine && other && <Report target={other.id} chat={chatId} message={m.id} done={blocked=>{if(blocked)router.replace('/chats');}}/>}
-                  {isMine && <span style={{ textTransform: 'capitalize' }}>{m.status}</span>}
-                  {isMine && (
-                    <button
-                      onClick={() => handleDelete(m.id)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--text-secondary)',
-                        cursor: 'pointer',
-                        fontSize: '11px',
-                        padding: 0,
-                      }}
-                    >
-                      delete
-                    </button>
-                  )}
+                  {m.edited_at&&<span>Edited</span>}
+                  {isMine&&<Receipt status={m.status}/>}
+                  <button aria-label="Message options" title="Message options" onClick={()=>setActionId(m.id)}
+                    style={{color:'inherit',fontSize:19,minWidth:30,minHeight:30,lineHeight:1}}>⋯</button>
                 </div>
               </div>
             );

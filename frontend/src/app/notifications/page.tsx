@@ -66,7 +66,7 @@ export default function Notifications(){
     {data && <>
       <button disabled={saving} onClick={()=>load({id:'all'})}>Mark all as read</button>
       {!data.notices.length && <p><Jewel art="bell"/>No updates yet.</p>}
-      {data.notices.map(item=><button key={item.id} disabled={saving} onClick={()=>load({id:item.id},item.kind==='unavailable'?'/connect':item.kind==='photo_review'?'/profile':item.kind==='billing'?'/subscription':item.kind==='safety'?'/safety':'/chats')}>
+      {data.notices.map(item=><button key={item.id} disabled={saving} onClick={()=>load({id:item.id},item.kind==='request'?'/connect?tab=incoming':item.kind==='unavailable'?'/connect':item.kind==='photo_review'?'/profile':item.kind==='billing'?'/subscription':item.kind==='safety'?'/safety':'/chats')}>
         {!item.read_at && <strong>New · </strong>}{types[item.kind]} · {new Date(item.created_at).toLocaleString()}
       </button>)}
     </>}

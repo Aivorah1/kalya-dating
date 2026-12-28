@@ -43,6 +43,19 @@ export class ChatService {
     return this.call('message_send', { actor, cid, body: content.trim(), nonce });
   }
 
+  presence(cid:string,actor:string,visit:string,operation:string) {
+    if(!isUUID(cid)||!isUUID(visit)||!['enter','pulse','leave'].includes(operation))
+      throw new BadRequestException('Invalid chat visit');
+    return this.call('chat_presence',{actor,cid,visit,operation});
+  }
+
+  action(cid:string,actor:string,mid:string,operation:'edit'|'hide',content?:string) {
+    if(!isUUID(cid)||!isUUID(mid)) throw new BadRequestException('Invalid message');
+    if(operation==='edit' && (typeof content!=='string'||!content.trim()||content.length>10000))
+      throw new BadRequestException('Enter a valid message up to 10,000 characters.');
+    return this.call('message_action',{actor,cid,mid,operation,body:content?.trim()??null});
+  }
+
   change(cid: string, actor: string, mid: string, operation: 'read' | 'delivered' | 'delete') {
     if (!isUUID(cid) || !isUUID(mid)) throw new BadRequestException('Invalid message');
     return this.call('message_change', { actor, cid, mid, operation });

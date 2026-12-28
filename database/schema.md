@@ -9,7 +9,7 @@
 | `connection_requests` | Request-based connection (mutual consent) | unique(sender, recipient), status lifecycle |
 | `chats` | Created ONLY after request acceptance | unique(user_a, user_b) |
 | `messages` | Chat messages | RLS: participants only |
-| `media_attachments` | Photos, videos, voice notes, PDFs | scan_status for moderation |
+| `media_attachments` | Photos, videos, voice notes, PDFs | New chat files use validated. Legacy scanned files use clean. |
 | `blocks` | User blocks | unique(blocker, blocked) |
 | `reports` | Safety reports | moderation workflow |
 | `subscriptions` | Billing subscriptions | Razorpay/Apple/Google |

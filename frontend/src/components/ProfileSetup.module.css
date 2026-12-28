@@ -52,3 +52,11 @@
 .card aside{background:var(--secondary-surface)}
 .card .portrait{width:clamp(105px,14vw,180px);border:5px solid var(--edge);box-shadow:var(--shadow)}
 @keyframes appear{from{opacity:0;transform:translateY(10px)}}
+
+.card fieldset.sharing {border:1px solid var(--border);border-radius:20px;padding:14px 16px}
+.sharing legend {padding:0 6px;font-weight:650;font-size:17px;color:var(--text-primary);margin:0}
+.sharing .grid {gap:4px 14px;margin:12px 0}
+.sharing p {font-size:14px;margin:6px 0}
+.presets {display:flex;gap:8px;margin:12px 0}
+.card .presets button {font-size:14px;margin:0;padding:8px}
+.card .presets button[aria-pressed=true] {background:var(--cta);color:var(--ink)}
